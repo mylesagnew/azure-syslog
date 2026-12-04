@@ -169,12 +169,18 @@ same revision to correct drift.
 ## Prerequisites
 
 1. **Permissions** for the Cloud Shell identity, scoped as tightly as possible:
-   - *Contributor* on the target resource group (or on the subscription, if the RG is created)
-   - *Network Contributor*, or a custom role with `Microsoft.Network/virtualNetworks/subnets/join/action`, on the subnet
-   - *Private DNS Zone Contributor* on the zone
-   - *Monitoring Contributor* on the RG, and *Log Analytics Reader* on the workspace
-   - *Role Based Access Control Administrator*, constrained to *Key Vault Secrets User* and *Virtual Machine Administrator Login*, for the role assignments
+   - *Contributor* on the target resource group. If Terraform creates the RG (`create_resource_group = true`, the default), Contributor is needed on the subscription instead; to avoid that, have the platform team create the RG and set `create_resource_group = false`
+   - *Reader* on the VNet
+   - *Network Contributor*, or a custom role with `Microsoft.Network/virtualNetworks/subnets/join/action`, on the collector subnet and on the private endpoint subnet if it is separate
+   - *Private DNS Zone Contributor* on the syslog zone, and on `privatelink.blob.core.windows.net` only if you set `blob_private_dns_zone_id`
+   - *Log Analytics Contributor* on the workspace (the DCR and diagnostic settings send to it)
+   - *Role Based Access Control Administrator* with an ABAC condition, at two scopes:
+     - on the RG, constrained to *Storage Blob Data Contributor* (archive container) and *Virtual Machine Administrator Login* (only used with `enable_entra_ssh_login`)
+     - on the Key Vault, constrained to *Key Vault Secrets User* (TLS secret). For a vault using access policies, use a role that can write access policies instead, such as *Key Vault Contributor*. With `tls_keyvault_generate_certificate = true`, also *Key Vault Certificates Officer*
    - *Storage Blob Data Contributor* on the state container
+   - *Reader* on Azure Bastion, only for `ansible_mode = "bastion_push"`
+
+   [docs/rbac-access-request.md](docs/rbac-access-request.md) is a ready-to-send access request built from this list. [devops/rbac.tf](devops/rbac.tf) has the exact ABAC conditions.
 2. **Encryption at host** registered once per subscription:
    ```bash
    az feature register --namespace Microsoft.Compute --name EncryptionAtHost
