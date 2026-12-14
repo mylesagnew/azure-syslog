@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 param location string
 param tags object
-param vmNames string[]
+param vmNames array
 
 @secure()
 param bootstrapTemplate string

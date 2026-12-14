@@ -1,0 +1,52 @@
+# Lint the Bicep edition and make sure the generated portal template
+# (arm/azuredeploy.json) matches bicep/, ansible/ and terraform/templates/.
+name: bicep-arm
+
+on:
+  pull_request:
+    paths:
+      - "bicep/**"
+      - "arm/**"
+      - "ansible/**"
+      - "terraform/templates/**"
+      - ".github/workflows/bicep-arm.yml"
+  push:
+    branches: [main]
+    paths:
+      - "bicep/**"
+      - "arm/**"
+      - "ansible/**"
+      - "terraform/templates/**"
+      - ".github/workflows/bicep-arm.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # Pinned: a different Bicep version emits different JSON and fails the drift check.
+      BICEP_VERSION: v0.49.2
+      BICEP_SHA256: 0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bicep (checksum-verified)
+        run: |
+          curl -fsSLo bicep "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          echo "${BICEP_SHA256}  bicep" | sha256sum -c -
+          install -m 0755 bicep /usr/local/bin/bicep
+          rm bicep
+          bicep --version
+
+      - name: Lint Bicep
+        run: |
+          for f in bicep/main.bicep bicep/modules/*.bicep; do
+            bicep lint "$f"
+          done
+
+      - name: Generated portal template is up to date
+        run: arm/build.sh --check

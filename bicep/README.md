@@ -264,3 +264,9 @@ shared RG, VNet, DNS zone, workspace, Key Vault and Bastion are never touched.
 
 The deployment history entry stays in the subscription; remove it with
 `az deployment sub delete --name "$DEPLOYMENT"` if you want.
+
+## Keeping the portal edition in step
+
+`../arm/azuredeploy.json` is compiled from this folder. After changing any
+`.bicep` file, `ansible/` or `terraform/templates/`, run `arm/build.sh` and
+commit the result; CI fails otherwise. See [arm/README.md](../arm/README.md#for-maintainers).

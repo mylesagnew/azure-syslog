@@ -88,6 +88,7 @@ ansible/
   roles/baseline_hardening/              CIS-inspired OS baseline
   roles/rsyslog_collector/               disk, TLS, AppArmor, rsyslog, logrotate, ufw
 bicep/                                   ALTERNATIVE: same deployment in Bicep for manual `az deployment` runs (see bicep/README.md)
+arm/                                     ALTERNATIVE: generated ARM template + portal wizard, Deploy to Azure button (see arm/README.md)
 devops/                                  OPTIONAL: Azure DevOps OIDC bootstrap (identity, federation, service connection, RBAC, approvals)
 pipelines/
   azure-pipelines.yml                    OPTIONAL: Validate -> Plan -> approval -> Apply, OIDC, no secrets
@@ -278,6 +279,17 @@ Use it when your team deploys ARM/Bicep by hand or cannot run Terraform. The
 differences (no Key Vault certificate generation, incremental deployments that
 do not delete removed resources, manual cleanup) are listed in
 [bicep/README.md](bicep/README.md#how-it-maps-to-the-terraform-edition).
+
+---
+
+## Alternative: Azure portal (ARM template)
+
+[`arm/`](arm/README.md) is the portal edition: a Deploy to Azure button, a guided
+wizard and an ARM template generated from the Bicep with the Ansible playbook
+built in, so nothing needs installing. It suits teams that deploy through the
+portal.
+
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmylesagnew%2Fazure-syslog%2Fmain%2Farm%2Fazuredeploy.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmylesagnew%2Fazure-syslog%2Fmain%2Farm%2FcreateUiDefinition.json)
 
 ---
 

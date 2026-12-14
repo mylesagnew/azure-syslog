@@ -6,8 +6,8 @@
 param zoneName string
 param endpointRecordName string
 param endpointIp string
-param vmNames string[]
-param vmIps string[]
+param vmNames array
+param vmIps array
 
 resource zone 'Microsoft.Network/privateDnsZones@2024-06-01' existing = {
   name: zoneName

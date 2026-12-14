@@ -1,0 +1,871 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "config": {
+      "basics": {
+        "description": "**azure-syslog** - central syslog collector for an Azure Landing Zone. Guide: https://github.com/mylesagnew/azure-syslog/blob/main/arm/README.md",
+        "location": {
+          "label": "Region",
+          "toolTip": "Region for the collector VMs (and of this deployment).",
+          "resourceTypes": [
+            "Microsoft.Compute/virtualMachines"
+          ]
+        }
+      }
+    },
+    "basics": [
+      {
+        "name": "intro",
+        "type": "Microsoft.Common.InfoBox",
+        "visible": true,
+        "options": {
+          "icon": "Info",
+          "text": "Deploys a hardened rsyslog collector into an existing Azure Landing Zone subnet: Ubuntu 26.04 VM(s), Azure Monitor Agent with a Data Collection Rule to your Log Analytics workspace, a private Blob archive and optional internal load balancer, Private DNS records and Key Vault TLS. Nothing is exposed publicly. Choose the WORKLOAD subscription above; the network, DNS and workspace can live in other subscriptions."
+        }
+      },
+      {
+        "name": "landingZoneName",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Landing Zone name",
+        "toolTip": "Value for the LandingZone tag, e.g. platform-management or corp.",
+        "defaultValue": "",
+        "constraints": {
+          "required": true,
+          "validations": [
+            {
+              "regex": "^[^\\\"\\\\]{1,128}$",
+              "message": "1-128 characters, no quotes or backslashes."
+            }
+          ]
+        },
+        "visible": true
+      },
+      {
+        "name": "environment",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Environment code",
+        "toolTip": "Used in resource names, e.g. prd, nonprd, dev, tst.",
+        "defaultValue": "prd",
+        "constraints": {
+          "required": true,
+          "validations": [
+            {
+              "regex": "^[a-z0-9]{2,8}$",
+              "message": "2-8 lowercase letters or digits."
+            }
+          ]
+        },
+        "visible": true
+      },
+      {
+        "name": "locationShort",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Region short code",
+        "toolTip": "Used in resource names, e.g. aue, ause, eus2.",
+        "defaultValue": "aue",
+        "constraints": {
+          "required": true,
+          "validations": [
+            {
+              "regex": "^[a-z0-9]{2,6}$",
+              "message": "2-6 lowercase letters or digits."
+            }
+          ]
+        },
+        "visible": true
+      },
+      {
+        "name": "workload",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Workload code",
+        "toolTip": "Used in resource names.",
+        "defaultValue": "syslog",
+        "constraints": {
+          "required": true,
+          "validations": [
+            {
+              "regex": "^[a-z0-9]{2,12}$",
+              "message": "2-12 lowercase letters or digits."
+            }
+          ]
+        },
+        "visible": true
+      },
+      {
+        "name": "owner",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Owner tag",
+        "toolTip": "Owner tag value (required by the template).",
+        "defaultValue": "",
+        "constraints": {
+          "required": true,
+          "validations": [
+            {
+              "regex": "^[^\\\"\\\\]{1,256}$",
+              "message": "1-256 characters, no quotes or backslashes."
+            }
+          ]
+        },
+        "visible": true
+      },
+      {
+        "name": "costCenter",
+        "type": "Microsoft.Common.TextBox",
+        "label": "CostCenter tag",
+        "toolTip": "CostCenter tag value (required by the template).",
+        "defaultValue": "",
+        "constraints": {
+          "required": true,
+          "validations": [
+            {
+              "regex": "^[^\\\"\\\\]{1,256}$",
+              "message": "1-256 characters, no quotes or backslashes."
+            }
+          ]
+        },
+        "visible": true
+      },
+      {
+        "name": "createResourceGroup",
+        "type": "Microsoft.Common.OptionsGroup",
+        "label": "Resource group",
+        "toolTip": "Create a dedicated resource group, or deploy into an existing shared-services one in the workload subscription.",
+        "defaultValue": "Create new",
+        "constraints": {
+          "allowedValues": [
+            {
+              "label": "Create new",
+              "value": true
+            },
+            {
+              "label": "Use existing",
+              "value": false
+            }
+          ],
+          "required": true
+        },
+        "visible": true
+      },
+      {
+        "name": "resourceGroupName",
+        "type": "Microsoft.Common.TextBox",
+        "label": "Existing resource group name",
+        "toolTip": "Must already exist in the workload subscription.",
+        "defaultValue": "",
+        "constraints": {
+          "required": true,
+          "validations": [
+            {
+              "regex": "^[-\\w._()]{1,90}$",
+              "message": "A valid resource group name."
+            }
+          ]
+        },
+        "visible": "[not(basics('createResourceGroup'))]"
+      }
+    ],
+    "steps": [
+      {
+        "name": "network",
+        "label": "Network",
+        "elements": [
+          {
+            "name": "netInfo",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": true,
+            "options": {
+              "icon": "Info",
+              "text": "Paste resource IDs from each resource's JSON view or Properties page in the portal. They may be in other subscriptions (hub / connectivity)."
+            }
+          },
+          {
+            "name": "subnetId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Collector subnet resource ID",
+            "toolTip": "Existing subnet for the collector NICs and the internal LB frontend.",
+            "defaultValue": "",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[^/]+/providers/Microsoft\\.Network/virtualNetworks/[^/]+/subnets/[^/]+$",
+                  "message": "A subnet resource ID: /subscriptions/.../resourceGroups/.../providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>"
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "syslogCidrs",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Syslog source ranges",
+            "toolTip": "Comma-separated CIDRs allowed to send syslog (UDP/TCP 514, TLS 6514). Keep to Landing Zone ranges.",
+            "defaultValue": "",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^\\s*(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}(\\s*,\\s*(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2})*\\s*$",
+                  "message": "Comma-separated CIDRs, e.g. 10.0.0.0/16, 172.16.0.0/16"
+                },
+                {
+                  "isValid": "[not(contains(steps('network').syslogCidrs, '0.0.0.0/0'))]",
+                  "message": "0.0.0.0/0 is not allowed."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "sshCidrs",
+            "type": "Microsoft.Common.TextBox",
+            "label": "SSH source ranges",
+            "toolTip": "Comma-separated CIDRs allowed to SSH, normally only the AzureBastionSubnet prefix. Leave empty for no SSH rule.",
+            "defaultValue": "",
+            "constraints": {
+              "required": false,
+              "validations": [
+                {
+                  "regex": "^$|^\\s*(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}(\\s*,\\s*(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2})*\\s*$",
+                  "message": "Comma-separated CIDRs, e.g. 10.0.1.0/26"
+                },
+                {
+                  "isValid": "[not(contains(coalesce(steps('network').sshCidrs, ''), '0.0.0.0/0'))]",
+                  "message": "0.0.0.0/0 is not allowed."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "enableInternalLoadBalancer",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Internal load balancer",
+            "toolTip": "Front the collectors with a zone-redundant internal Standard LB. Recommended with more than one VM.",
+            "defaultValue": "No",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "privateDnsZoneId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Private DNS zone resource ID (optional)",
+            "toolTip": "Existing Private DNS zone for the syslog A records. Leave empty to skip DNS records.",
+            "defaultValue": "",
+            "constraints": {
+              "required": false,
+              "validations": [
+                {
+                  "regex": "^$|^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[^/]+/providers/Microsoft\\.Network/privateDnsZones/[^/]+$",
+                  "message": "A Private DNS zone resource ID, or empty."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "dnsRecordName",
+            "type": "Microsoft.Common.TextBox",
+            "label": "DNS record name",
+            "toolTip": "A record name for the collector endpoint.",
+            "defaultValue": "syslog",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^[a-z0-9-]{1,63}$",
+                  "message": "Lowercase letters, digits and hyphens."
+                }
+              ]
+            },
+            "visible": "[not(empty(steps('network').privateDnsZoneId))]"
+          },
+          {
+            "name": "bastionId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Azure Bastion resource ID (optional)",
+            "toolTip": "Used only to print ready-made 'az network bastion ssh' commands in the outputs.",
+            "defaultValue": "",
+            "constraints": {
+              "required": false,
+              "validations": [
+                {
+                  "regex": "^$|^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[^/]+/providers/Microsoft\\.Network/bastionHosts/[^/]+$",
+                  "message": "An Azure Bastion resource ID, or empty."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "blobPrivateDnsZoneId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "privatelink.blob DNS zone resource ID (optional)",
+            "toolTip": "Only if your Landing Zone does NOT create privatelink.blob.core.windows.net records by policy.",
+            "defaultValue": "",
+            "constraints": {
+              "required": false,
+              "validations": [
+                {
+                  "regex": "^$|^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[^/]+/providers/Microsoft\\.Network/privateDnsZones/privatelink\\.blob\\.core\\.windows\\.net$",
+                  "message": "The privatelink.blob.core.windows.net zone resource ID, or empty."
+                }
+              ]
+            },
+            "visible": true
+          }
+        ]
+      },
+      {
+        "name": "compute",
+        "label": "Collectors",
+        "elements": [
+          {
+            "name": "vmCount",
+            "type": "Microsoft.Common.DropDown",
+            "label": "Number of collectors",
+            "toolTip": "Spread round-robin across the availability zones.",
+            "defaultValue": "1",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "1",
+                  "value": 1
+                },
+                {
+                  "label": "2",
+                  "value": 2
+                },
+                {
+                  "label": "3",
+                  "value": 3
+                },
+                {
+                  "label": "4",
+                  "value": 4
+                },
+                {
+                  "label": "5",
+                  "value": 5
+                }
+              ],
+              "required": true
+            }
+          },
+          {
+            "name": "vmSize",
+            "type": "Microsoft.Common.TextBox",
+            "label": "VM size",
+            "toolTip": "D2as_v5/D2s_v5 for steady ingest; B2s_v2 only for low, bursty volumes.",
+            "defaultValue": "Standard_D2as_v5",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^Standard_[A-Za-z0-9_]+$",
+                  "message": "An Azure VM size, e.g. Standard_D2as_v5."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "zones",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Availability",
+            "toolTip": "Availability Zones where the region has them; otherwise an availability set.",
+            "defaultValue": "Zones 1, 2, 3",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Zones 1, 2, 3",
+                  "value": "123"
+                },
+                {
+                  "label": "Availability set (no zones)",
+                  "value": "none"
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "adminUsername",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Admin username",
+            "toolTip": "Local admin user. SSH key only; password login is disabled.",
+            "defaultValue": "azureadmin",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^[a-z_][a-z0-9_-]{0,31}$",
+                  "message": "A valid Linux username."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "adminSshPublicKey",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Admin SSH public key",
+            "toolTip": "The PUBLIC key, e.g. the contents of ~/.ssh/syslog_admin.pub.",
+            "defaultValue": "",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]+( [^\\r\\n]*)?\\s*$",
+                  "message": "An OpenSSH public key starting with ssh-ed25519, ssh-rsa or ecdsa-sha2-."
+                }
+              ]
+            },
+            "visible": true,
+            "multiLine": true
+          },
+          {
+            "name": "dataDiskSizeGb",
+            "type": "Microsoft.Common.DropDown",
+            "label": "Log disk size (GiB)",
+            "toolTip": "Premium SSD for /var/log/remote; holds the local retention days only.",
+            "defaultValue": "64",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "32",
+                  "value": 32
+                },
+                {
+                  "label": "64",
+                  "value": 64
+                },
+                {
+                  "label": "128",
+                  "value": 128
+                },
+                {
+                  "label": "256",
+                  "value": 256
+                },
+                {
+                  "label": "512",
+                  "value": 512
+                }
+              ],
+              "required": true
+            }
+          },
+          {
+            "name": "encryptionAtHostEnabled",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Encryption at host",
+            "toolTip": "Needs the EncryptionAtHost feature registered on the subscription (see the guide).",
+            "defaultValue": "Yes",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "ubuntuPro",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Ubuntu Pro",
+            "toolTip": "In-place Ubuntu Pro upgrade (Livepatch, ESM), billed per VM hour.",
+            "defaultValue": "No",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          }
+        ]
+      },
+      {
+        "name": "security",
+        "label": "TLS",
+        "elements": [
+          {
+            "name": "enableTls",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "TLS syslog on 6514",
+            "toolTip": "Open TLS syslog on TCP/6514 alongside UDP/TCP 514.",
+            "defaultValue": "Yes",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "tlsCertificateSource",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Certificate source",
+            "toolTip": "Self-signed is generated on each VM. Key Vault uses an existing certificate read with the VM's managed identity.",
+            "defaultValue": "Self-signed on the VM",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Self-signed on the VM",
+                  "value": "selfsigned"
+                },
+                {
+                  "label": "Key Vault certificate",
+                  "value": "keyvault"
+                }
+              ],
+              "required": true
+            },
+            "visible": "[steps('security').enableTls]"
+          },
+          {
+            "name": "kvInfo",
+            "type": "Microsoft.Common.InfoBox",
+            "visible": "[and(steps('security').enableTls, equals(steps('security').tlsCertificateSource, 'keyvault'))]",
+            "options": {
+              "icon": "Warning",
+              "text": "The certificate must already exist in the vault before you deploy, with content type application/x-pem-file. See arm/README.md step 3."
+            }
+          },
+          {
+            "name": "keyVaultId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Key Vault resource ID",
+            "toolTip": "Existing Landing Zone Key Vault holding the certificate.",
+            "defaultValue": "",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[^/]+/providers/Microsoft\\.KeyVault/vaults/[^/]+$",
+                  "message": "A Key Vault resource ID."
+                }
+              ]
+            },
+            "visible": "[and(steps('security').enableTls, equals(steps('security').tlsCertificateSource, 'keyvault'))]"
+          },
+          {
+            "name": "tlsKeyvaultCertificateName",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Certificate name",
+            "toolTip": "Key Vault certificate name.",
+            "defaultValue": "syslog-collector-tls",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^[0-9a-zA-Z-]{1,127}$",
+                  "message": "Letters, digits and hyphens."
+                }
+              ]
+            },
+            "visible": "[and(steps('security').enableTls, equals(steps('security').tlsCertificateSource, 'keyvault'))]"
+          },
+          {
+            "name": "keyVaultAuthorization",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Vault permission model",
+            "toolTip": "RBAC grants Key Vault Secrets User on the single secret (preferred). Access policy is for legacy vaults.",
+            "defaultValue": "Azure RBAC",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Azure RBAC",
+                  "value": "rbac"
+                },
+                {
+                  "label": "Access policy",
+                  "value": "access_policy"
+                }
+              ],
+              "required": true
+            },
+            "visible": "[and(steps('security').enableTls, equals(steps('security').tlsCertificateSource, 'keyvault'))]"
+          },
+          {
+            "name": "tlsAuthMode",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "TLS client authentication",
+            "toolTip": "anon encrypts only; x509 modes require client certificates (mutual TLS).",
+            "defaultValue": "None (encrypt only)",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "None (encrypt only)",
+                  "value": "anon"
+                },
+                {
+                  "label": "Valid client certificate",
+                  "value": "x509/certvalid"
+                },
+                {
+                  "label": "Client certificate name",
+                  "value": "x509/name"
+                }
+              ],
+              "required": true
+            },
+            "visible": "[steps('security').enableTls]"
+          }
+        ]
+      },
+      {
+        "name": "monitoring",
+        "label": "Monitoring",
+        "elements": [
+          {
+            "name": "workspaceId",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Log Analytics workspace resource ID",
+            "toolTip": "Existing (Sentinel-enabled) workspace, usually in the management subscription.",
+            "defaultValue": "",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[^/]+/providers/Microsoft\\.OperationalInsights/workspaces/[^/]+$",
+                  "message": "A Log Analytics workspace resource ID."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "enableAma",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Azure Monitor Agent + DCR",
+            "toolTip": "Send received syslog to the workspace through the Azure Monitor Agent.",
+            "defaultValue": "Yes",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "dcrCefFacilities",
+            "type": "Microsoft.Common.TextBox",
+            "label": "CEF facilities (optional)",
+            "toolTip": "Comma-separated facilities parsed as CEF into CommonSecurityLog, e.g. local4. Must not overlap the Syslog facilities (local4 is free by default).",
+            "defaultValue": "",
+            "constraints": {
+              "required": false,
+              "validations": [
+                {
+                  "regex": "^$|^\\s*[a-z0-9]+(\\s*,\\s*[a-z0-9]+)*\\s*$",
+                  "message": "Comma-separated facility names."
+                }
+              ]
+            },
+            "visible": "[steps('monitoring').enableAma]"
+          },
+          {
+            "name": "enableDiagnosticSettings",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Diagnostic settings",
+            "toolTip": "Send NSG logs, platform metrics and archive write/delete logs to the workspace.",
+            "defaultValue": "Yes",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          }
+        ]
+      },
+      {
+        "name": "archive",
+        "label": "Retention",
+        "elements": [
+          {
+            "name": "enableBlobArchive",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Blob archive",
+            "toolTip": "Upload every rotated log file to a private Blob Storage account (Cool tier).",
+            "defaultValue": "Yes",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": true
+          },
+          {
+            "name": "localLogRetentionDays",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Days kept on the VM",
+            "toolTip": "Days of logs kept on the VM log disk (1-90).",
+            "defaultValue": "7",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^([1-9]|[1-8][0-9]|90)$",
+                  "message": "A number from 1 to 90."
+                }
+              ]
+            },
+            "visible": true
+          },
+          {
+            "name": "blobRetentionDays",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Days kept in Blob Storage",
+            "toolTip": "Days archived logs are kept before the lifecycle policy deletes them.",
+            "defaultValue": "30",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^[1-9][0-9]{0,4}$",
+                  "message": "A whole number of days, 1 or more."
+                }
+              ]
+            },
+            "visible": "[steps('archive').enableBlobArchive]"
+          },
+          {
+            "name": "archiveImmutable",
+            "type": "Microsoft.Common.OptionsGroup",
+            "label": "Immutable (WORM) archive",
+            "toolTip": "Time-based retention on the container for the blob retention period. Left unlocked; lock it manually later.",
+            "defaultValue": "No",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Yes",
+                  "value": true
+                },
+                {
+                  "label": "No",
+                  "value": false
+                }
+              ],
+              "required": true
+            },
+            "visible": "[steps('archive').enableBlobArchive]"
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "location": "[location()]",
+      "landingZoneName": "[basics('landingZoneName')]",
+      "environment": "[basics('environment')]",
+      "locationShort": "[basics('locationShort')]",
+      "workload": "[basics('workload')]",
+      "tags": "[parse(concat('{\"Owner\":\"', basics('owner'), '\",\"CostCenter\":\"', basics('costCenter'), '\"}'))]",
+      "createResourceGroup": "[basics('createResourceGroup')]",
+      "resourceGroupName": "[if(basics('createResourceGroup'), '', coalesce(basics('resourceGroupName'), ''))]",
+      "networkSubscriptionId": "[first(skip(split(concat(coalesce(steps('network').subnetId, ''), '////////////'), '/'), 2))]",
+      "vnetResourceGroupName": "[first(skip(split(concat(coalesce(steps('network').subnetId, ''), '////////////'), '/'), 4))]",
+      "vnetName": "[first(skip(split(concat(coalesce(steps('network').subnetId, ''), '////////////'), '/'), 8))]",
+      "subnetName": "[first(skip(split(concat(coalesce(steps('network').subnetId, ''), '////////////'), '/'), 10))]",
+      "syslogAllowedSourceCidrs": "[filter(split(replace(coalesce(steps('network').syslogCidrs, ''), ' ', ''), ','), (c) => not(empty(c)))]",
+      "sshAllowedSourceCidrs": "[filter(split(replace(coalesce(steps('network').sshCidrs, ''), ' ', ''), ','), (c) => not(empty(c)))]",
+      "enableInternalLoadBalancer": "[steps('network').enableInternalLoadBalancer]",
+      "dnsSubscriptionId": "[first(skip(split(concat(coalesce(steps('network').privateDnsZoneId, ''), '////////////'), '/'), 2))]",
+      "privateDnsZoneResourceGroupName": "[first(skip(split(concat(coalesce(steps('network').privateDnsZoneId, ''), '////////////'), '/'), 4))]",
+      "privateDnsZoneName": "[first(skip(split(concat(coalesce(steps('network').privateDnsZoneId, ''), '////////////'), '/'), 8))]",
+      "dnsRecordName": "[coalesce(steps('network').dnsRecordName, 'syslog')]",
+      "bastionSubscriptionId": "[first(skip(split(concat(coalesce(steps('network').bastionId, ''), '////////////'), '/'), 2))]",
+      "bastionResourceGroupName": "[first(skip(split(concat(coalesce(steps('network').bastionId, ''), '////////////'), '/'), 4))]",
+      "bastionName": "[first(skip(split(concat(coalesce(steps('network').bastionId, ''), '////////////'), '/'), 8))]",
+      "blobPrivateDnsZoneId": "[coalesce(steps('network').blobPrivateDnsZoneId, '')]",
+      "vmCount": "[steps('compute').vmCount]",
+      "vmSize": "[steps('compute').vmSize]",
+      "zones": "[if(equals(steps('compute').zones, 'none'), parse('[]'), parse('[\"1\",\"2\",\"3\"]'))]",
+      "adminUsername": "[steps('compute').adminUsername]",
+      "adminSshPublicKey": "[steps('compute').adminSshPublicKey]",
+      "dataDiskSizeGb": "[steps('compute').dataDiskSizeGb]",
+      "encryptionAtHostEnabled": "[steps('compute').encryptionAtHostEnabled]",
+      "ubuntuPro": "[steps('compute').ubuntuPro]",
+      "enableTls": "[steps('security').enableTls]",
+      "tlsCertificateSource": "[if(steps('security').enableTls, steps('security').tlsCertificateSource, 'selfsigned')]",
+      "tlsAuthMode": "[if(steps('security').enableTls, steps('security').tlsAuthMode, 'anon')]",
+      "keyVaultId": "[coalesce(steps('security').keyVaultId, '')]",
+      "keyVaultAuthorization": "[coalesce(steps('security').keyVaultAuthorization, 'rbac')]",
+      "tlsKeyvaultCertificateName": "[coalesce(steps('security').tlsKeyvaultCertificateName, 'syslog-collector-tls')]",
+      "managementSubscriptionId": "[first(skip(split(concat(coalesce(steps('monitoring').workspaceId, ''), '////////////'), '/'), 2))]",
+      "logAnalyticsWorkspaceResourceGroupName": "[first(skip(split(concat(coalesce(steps('monitoring').workspaceId, ''), '////////////'), '/'), 4))]",
+      "logAnalyticsWorkspaceName": "[first(skip(split(concat(coalesce(steps('monitoring').workspaceId, ''), '////////////'), '/'), 8))]",
+      "enableAma": "[steps('monitoring').enableAma]",
+      "enableDcr": "[steps('monitoring').enableAma]",
+      "dcrCefFacilities": "[filter(split(replace(coalesce(steps('monitoring').dcrCefFacilities, ''), ' ', ''), ','), (c) => not(empty(c)))]",
+      "enableDiagnosticSettings": "[steps('monitoring').enableDiagnosticSettings]",
+      "enableBlobArchive": "[steps('archive').enableBlobArchive]",
+      "localLogRetentionDays": "[int(steps('archive').localLogRetentionDays)]",
+      "blobRetentionDays": "[int(coalesce(steps('archive').blobRetentionDays, '30'))]",
+      "archiveImmutable": "[coalesce(steps('archive').archiveImmutable, false)]"
+    }
+  }
+}

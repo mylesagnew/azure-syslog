@@ -15,20 +15,6 @@
 targetScope = 'subscription'
 
 // ===========================================================================
-// Types
-// ===========================================================================
-@export()
-type forwardTarget = {
-  name: string
-  target: string
-  port: int
-  protocol: ('udp' | 'tcp')
-  tls: bool?
-  permitted_peer: string?
-  filter: string?
-}
-
-// ===========================================================================
 // Subscriptions (empty = the workload subscription this deployment runs in)
 // ===========================================================================
 @description('Subscription containing the target VNet/subnet. Empty = workload subscription.')
@@ -88,14 +74,14 @@ param vnetResourceGroupName string
 param subnetName string
 
 @description('Optional static private IPs, one per VM in order. Empty = dynamic allocation.')
-param privateIpAddresses string[] = []
+param privateIpAddresses array = []
 
 @description('CIDRs allowed to send syslog (UDP/TCP 514, TLS 6514). Keep to Landing Zone ranges; 0.0.0.0/0 is refused.')
 @minLength(1)
-param syslogAllowedSourceCidrs string[]
+param syslogAllowedSourceCidrs array
 
 @description('CIDRs allowed to SSH (normally only the AzureBastionSubnet prefix).')
-param sshAllowedSourceCidrs string[] = []
+param sshAllowedSourceCidrs array = []
 
 @description('Front the collectors with a zone-redundant internal Standard LB (recommended when vmCount > 1).')
 param enableInternalLoadBalancer bool = false
@@ -107,7 +93,7 @@ param lbPrivateIpAddress string = ''
 param enablePublicIp bool = false
 
 @description('Public CIDRs allowed to SSH when enablePublicIp = true.')
-param publicIpSshAllowedCidrs string[] = []
+param publicIpSshAllowedCidrs array = []
 
 // ===========================================================================
 // Private DNS (connectivity subscription)
@@ -133,7 +119,7 @@ param vmCount int = 1
 param vmSize string = 'Standard_D2as_v5'
 
 @description('Availability Zones to spread VMs across. Empty = Availability Set instead.')
-param zones string[] = ['1', '2', '3']
+param zones array = ['1', '2', '3']
 
 @description('Ubuntu 26.04 LTS Gen2 marketplace image. For Ubuntu Pro use ubuntuPro instead of changing the SKU.')
 param sourceImage object = {
@@ -147,7 +133,7 @@ param sourceImage object = {
 param ubuntuPro bool = false
 
 @description('Ubuntu Pro services to make sure are enabled after attach.')
-param ubuntuProServices string[] = ['esm-infra', 'esm-apps', 'livepatch']
+param ubuntuProServices array = ['esm-infra', 'esm-apps', 'livepatch']
 
 @description('Minimum Ubuntu point release the playbook accepts, e.g. 26.04.1.')
 param requiredUbuntuRelease string = '26.04.1'
@@ -182,7 +168,7 @@ param acceleratedNetworkingEnabled bool = true
 param enableEntraSshLogin bool = false
 
 @description('Entra groups granted Virtual Machine Administrator Login on the collectors.')
-param entraAdminGroupObjectIds string[] = []
+param entraAdminGroupObjectIds array = []
 
 @description('Allow unattended-upgrades to reboot. Keep false for single-VM deployments.')
 param unattendedUpgradesAutoReboot bool = false
@@ -241,8 +227,8 @@ param tlsKeyvaultCertificateName string = 'syslog-collector-tls'
 @description('Forward received remote events to the local Azure Monitor Agent (-> Log Analytics / Sentinel).')
 param rsyslogForwardToAma bool = true
 
-@description('Extra downstream forwarders (SIEM, second collector).')
-param rsyslogForwardTargets forwardTarget[] = []
+@description('Extra downstream forwarders (SIEM, second collector). Each item: { name, target, port, protocol: udp|tcp, tls?: bool, permitted_peer?: string, filter?: string }.')
+param rsyslogForwardTargets array = []
 
 @description('Days of remote logs kept on the VM log disk. Older files are removed only once confirmed in Blob Storage.')
 @minValue(1)
@@ -268,13 +254,13 @@ param enableAma bool = true
 param enableDcr bool = true
 
 @description('Facilities sent to the Syslog table. Do not overlap with dcrCefFacilities.')
-param dcrSyslogFacilities string[] = ['auth', 'authpriv', 'cron', 'daemon', 'kern', 'syslog', 'user', 'local0', 'local1', 'local2', 'local3', 'local5', 'local6', 'local7']
+param dcrSyslogFacilities array = ['auth', 'authpriv', 'cron', 'daemon', 'kern', 'syslog', 'user', 'local0', 'local1', 'local2', 'local3', 'local5', 'local6', 'local7']
 
 @description('Severities collected. Dropping Debug/Info is the biggest Log Analytics cost lever.')
-param dcrSyslogLogLevels string[] = ['Notice', 'Warning', 'Error', 'Critical', 'Alert', 'Emergency']
+param dcrSyslogLogLevels array = ['Notice', 'Warning', 'Error', 'Critical', 'Alert', 'Emergency']
 
 @description('Facilities parsed as CEF into CommonSecurityLog (Sentinel CEF via AMA). Empty = no CEF stream.')
-param dcrCefFacilities string[] = []
+param dcrCefFacilities array = []
 
 @description('Send NSG logs and platform metrics (VM, NIC, LB, archive blob) to the workspace.')
 param enableDiagnosticSettings bool = true
@@ -540,7 +526,7 @@ output syslogDnsName string = dnsEnabled ? '${dnsRecordName}.${privateDnsZoneNam
 @description('Private IP of each collector VM.')
 output collectorPrivateIps object = toObject(range(0, vmCount), i => collector.outputs.vmNames[i], i => collector.outputs.privateIps[i])
 
-output collectorVmIds string[] = collector.outputs.vmIds
+output collectorVmIds array = collector.outputs.vmIds
 
 @description('System-assigned managed identity object IDs.')
 output collectorPrincipalIds object = toObject(range(0, vmCount), i => collector.outputs.vmNames[i], i => collector.outputs.principalIds[i])

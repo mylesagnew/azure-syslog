@@ -1,0 +1,2172 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890"
+    },
+    "azureSyslog": {
+      "generatedBy": "arm/build.sh from bicep/main.bicep - do not edit by hand",
+      "edition": "portal"
+    }
+  },
+  "parameters": {
+    "networkSubscriptionId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Subscription containing the target VNet/subnet. Empty = workload subscription."
+      }
+    },
+    "dnsSubscriptionId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Connectivity subscription containing the Private DNS zone. Empty = workload subscription."
+      }
+    },
+    "managementSubscriptionId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Management subscription containing Log Analytics / Sentinel. Empty = workload subscription."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "australiaeast",
+      "metadata": {
+        "description": "Azure region for the collector."
+      }
+    },
+    "locationShort": {
+      "type": "string",
+      "defaultValue": "aue",
+      "metadata": {
+        "description": "Short region code used in names (e.g. aue, ause, eus2)."
+      }
+    },
+    "environment": {
+      "type": "string",
+      "defaultValue": "prd",
+      "minLength": 2,
+      "maxLength": 8,
+      "metadata": {
+        "description": "Environment code used in names (prd, nonprd, dev, tst). 2-8 lowercase alphanumerics."
+      }
+    },
+    "workload": {
+      "type": "string",
+      "defaultValue": "syslog",
+      "metadata": {
+        "description": "Workload code used in names."
+      }
+    },
+    "landingZoneName": {
+      "type": "string",
+      "metadata": {
+        "description": "Value for the LandingZone tag (e.g. platform-management, corp)."
+      }
+    },
+    "tags": {
+      "type": "object",
+      "metadata": {
+        "description": "Organisation tags. Must include Owner and CostCenter; merged over the standard tags."
+      }
+    },
+    "dataClassification": {
+      "type": "string",
+      "defaultValue": "Confidential",
+      "metadata": {
+        "description": "DataClassification tag. Syslog commonly carries security-relevant data."
+      }
+    },
+    "createResourceGroup": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "true = create a dedicated RG; false = deploy into an existing shared-services RG."
+      }
+    },
+    "resourceGroupName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "RG name. Required when createResourceGroup = false; otherwise overrides the generated name."
+      }
+    },
+    "vnetName": {
+      "type": "string",
+      "metadata": {
+        "description": "Existing VNet (hub shared-services subnet or a management spoke)."
+      }
+    },
+    "vnetResourceGroupName": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource group of the existing VNet."
+      }
+    },
+    "subnetName": {
+      "type": "string",
+      "metadata": {
+        "description": "Existing subnet for the collector NICs (and the internal LB frontend)."
+      }
+    },
+    "privateIpAddresses": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Optional static private IPs, one per VM in order. Empty = dynamic allocation."
+      }
+    },
+    "syslogAllowedSourceCidrs": {
+      "type": "array",
+      "minLength": 1,
+      "metadata": {
+        "description": "CIDRs allowed to send syslog (UDP/TCP 514, TLS 6514). Keep to Landing Zone ranges; 0.0.0.0/0 is refused."
+      }
+    },
+    "sshAllowedSourceCidrs": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "CIDRs allowed to SSH (normally only the AzureBastionSubnet prefix)."
+      }
+    },
+    "enableInternalLoadBalancer": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Front the collectors with a zone-redundant internal Standard LB (recommended when vmCount > 1)."
+      }
+    },
+    "lbPrivateIpAddress": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional static frontend IP for the internal LB. Empty = dynamic."
+      }
+    },
+    "enablePublicIp": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Attach a Standard public IP for SSH ONLY when no Bastion is available. Syslog is never exposed publicly."
+      }
+    },
+    "publicIpSshAllowedCidrs": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Public CIDRs allowed to SSH when enablePublicIp = true."
+      }
+    },
+    "privateDnsZoneName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Existing Private DNS zone for the A records (e.g. internal.contoso.com). Empty = skip records."
+      }
+    },
+    "privateDnsZoneResourceGroupName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Resource group of the Private DNS zone."
+      }
+    },
+    "dnsRecordName": {
+      "type": "string",
+      "defaultValue": "syslog",
+      "metadata": {
+        "description": "A record name for the collector endpoint."
+      }
+    },
+    "vmCount": {
+      "type": "int",
+      "defaultValue": 1,
+      "minValue": 1,
+      "maxValue": 5,
+      "metadata": {
+        "description": "Number of collectors. They are spread across zones."
+      }
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_D2as_v5",
+      "metadata": {
+        "description": "VM SKU. D2as_v5/D2s_v5 for steady ingest; B2s_v2 only for low, bursty volumes."
+      }
+    },
+    "zones": {
+      "type": "array",
+      "defaultValue": [
+        "1",
+        "2",
+        "3"
+      ],
+      "metadata": {
+        "description": "Availability Zones to spread VMs across. Empty = Availability Set instead."
+      }
+    },
+    "sourceImage": {
+      "type": "object",
+      "defaultValue": {
+        "publisher": "Canonical",
+        "offer": "ubuntu-26_04-lts",
+        "sku": "server",
+        "version": "latest"
+      },
+      "metadata": {
+        "description": "Ubuntu 26.04 LTS Gen2 marketplace image. For Ubuntu Pro use ubuntuPro instead of changing the SKU."
+      }
+    },
+    "ubuntuPro": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "In-place Ubuntu Pro upgrade: licence type UBUNTU_PRO (billed per VM hour) and Ansible runs pro auto-attach."
+      }
+    },
+    "ubuntuProServices": {
+      "type": "array",
+      "defaultValue": [
+        "esm-infra",
+        "esm-apps",
+        "livepatch"
+      ],
+      "metadata": {
+        "description": "Ubuntu Pro services to make sure are enabled after attach."
+      }
+    },
+    "requiredUbuntuRelease": {
+      "type": "string",
+      "defaultValue": "26.04.1",
+      "metadata": {
+        "description": "Minimum Ubuntu point release the playbook accepts, e.g. 26.04.1."
+      }
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "azureadmin",
+      "metadata": {
+        "description": "Local admin user (SSH key only)."
+      }
+    },
+    "adminSshPublicKey": {
+      "type": "string",
+      "metadata": {
+        "description": "SSH public key content (not a path)."
+      }
+    },
+    "sshPrivateKeyPath": {
+      "type": "string",
+      "defaultValue": "~/.ssh/syslog_admin",
+      "metadata": {
+        "description": "Private key path on the machine you run bastion_push from (only used in output commands)."
+      }
+    },
+    "osDiskType": {
+      "type": "string",
+      "defaultValue": "Premium_LRS"
+    },
+    "osDiskSizeGb": {
+      "type": "int",
+      "defaultValue": 64
+    },
+    "dataDiskSizeGb": {
+      "type": "int",
+      "defaultValue": 64,
+      "minValue": 0,
+      "metadata": {
+        "description": "Premium SSD log disk for /var/log/remote. 0 = OS disk (not recommended)."
+      }
+    },
+    "dataDiskType": {
+      "type": "string",
+      "defaultValue": "Premium_LRS"
+    },
+    "encryptionAtHostEnabled": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Encrypt temp disk, caches and data in transit to storage (requires the EncryptionAtHost feature on the subscription)."
+      }
+    },
+    "diskEncryptionSetId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional Disk Encryption Set ID (customer-managed key) for OS and data disks. Empty = platform-managed keys."
+      }
+    },
+    "acceleratedNetworkingEnabled": {
+      "type": "bool",
+      "defaultValue": true
+    },
+    "enableEntraSshLogin": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Install AADSSHLoginForLinux so admins sign in with Entra ID through Bastion."
+      }
+    },
+    "entraAdminGroupObjectIds": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Entra groups granted Virtual Machine Administrator Login on the collectors."
+      }
+    },
+    "unattendedUpgradesAutoReboot": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Allow unattended-upgrades to reboot. Keep false for single-VM deployments."
+      }
+    },
+    "unattendedUpgradesRebootTime": {
+      "type": "string",
+      "defaultValue": "03:30"
+    },
+    "ansibleMode": {
+      "type": "string",
+      "defaultValue": "cse",
+      "allowedValues": [
+        "cse",
+        "bastion_push",
+        "none"
+      ],
+      "metadata": {
+        "description": "How Ansible is run:\ncse          - the playbook is shipped through the Custom Script Extension and runs locally on the VM. Needs ansibleBootstrapTemplate (scripts/build-bootstrap.sh).\nbastion_push - infrastructure only; then run scripts/ansible-push-via-bastion.sh yourself with the ansibleExtraVars output.\nnone         - infrastructure only; run Ansible yourself."
+      }
+    },
+    "ansibleReconvergeWeekly": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "CSE mode: install a weekly systemd timer that re-applies the playbook to correct drift."
+      }
+    },
+    "bastionName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Existing Azure Bastion host (used for outputs and bastion_push)."
+      }
+    },
+    "bastionResourceGroupName": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "bastionSubscriptionId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Subscription of the Bastion host. Empty = dnsSubscriptionId, then workload."
+      }
+    },
+    "enableTls": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Open TLS syslog on TCP/6514."
+      }
+    },
+    "tlsCertificateSource": {
+      "type": "string",
+      "defaultValue": "selfsigned",
+      "allowedValues": [
+        "keyvault",
+        "selfsigned"
+      ],
+      "metadata": {
+        "description": "keyvault = VM reads a PEM certificate from Key Vault with its managed identity; selfsigned = generated on the VM."
+      }
+    },
+    "tlsAuthMode": {
+      "type": "string",
+      "defaultValue": "anon",
+      "allowedValues": [
+        "anon",
+        "x509/certvalid",
+        "x509/name"
+      ],
+      "metadata": {
+        "description": "rsyslog gtls authMode for 6514."
+      }
+    },
+    "keyVaultId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Resource ID of the existing Landing Zone Key Vault (needed when tlsCertificateSource = keyvault)."
+      }
+    },
+    "keyVaultAuthorization": {
+      "type": "string",
+      "defaultValue": "rbac",
+      "allowedValues": [
+        "rbac",
+        "access_policy"
+      ],
+      "metadata": {
+        "description": "rbac (role on the single secret - preferred) or access_policy for legacy vaults."
+      }
+    },
+    "tlsKeyvaultCertificateName": {
+      "type": "string",
+      "defaultValue": "syslog-collector-tls",
+      "metadata": {
+        "description": "Key Vault certificate name. It must already exist (see README) and its secret must be application/x-pem-file."
+      }
+    },
+    "rsyslogForwardToAma": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Forward received remote events to the local Azure Monitor Agent (-> Log Analytics / Sentinel)."
+      }
+    },
+    "rsyslogForwardTargets": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Extra downstream forwarders (SIEM, second collector). Each item: { name, target, port, protocol: udp|tcp, tls?: bool, permitted_peer?: string, filter?: string }."
+      }
+    },
+    "localLogRetentionDays": {
+      "type": "int",
+      "defaultValue": 7,
+      "minValue": 1,
+      "maxValue": 90,
+      "metadata": {
+        "description": "Days of remote logs kept on the VM log disk. Older files are removed only once confirmed in Blob Storage."
+      }
+    },
+    "remoteLogFormat": {
+      "type": "string",
+      "defaultValue": "traditional",
+      "allowedValues": [
+        "traditional",
+        "rfc5424",
+        "json"
+      ],
+      "metadata": {
+        "description": "On-disk format for remote logs."
+      }
+    },
+    "logAnalyticsWorkspaceName": {
+      "type": "string",
+      "metadata": {
+        "description": "Existing Log Analytics workspace (Sentinel-enabled if you use Sentinel)."
+      }
+    },
+    "logAnalyticsWorkspaceResourceGroupName": {
+      "type": "string"
+    },
+    "enableAma": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Install the Azure Monitor Agent extension."
+      }
+    },
+    "enableDcr": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Create a Data Collection Rule sending Syslog to the workspace and associate it with the VMs."
+      }
+    },
+    "dcrSyslogFacilities": {
+      "type": "array",
+      "defaultValue": [
+        "auth",
+        "authpriv",
+        "cron",
+        "daemon",
+        "kern",
+        "syslog",
+        "user",
+        "local0",
+        "local1",
+        "local2",
+        "local3",
+        "local5",
+        "local6",
+        "local7"
+      ],
+      "metadata": {
+        "description": "Facilities sent to the Syslog table. Do not overlap with dcrCefFacilities."
+      }
+    },
+    "dcrSyslogLogLevels": {
+      "type": "array",
+      "defaultValue": [
+        "Notice",
+        "Warning",
+        "Error",
+        "Critical",
+        "Alert",
+        "Emergency"
+      ],
+      "metadata": {
+        "description": "Severities collected. Dropping Debug/Info is the biggest Log Analytics cost lever."
+      }
+    },
+    "dcrCefFacilities": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Facilities parsed as CEF into CommonSecurityLog (Sentinel CEF via AMA). Empty = no CEF stream."
+      }
+    },
+    "enableDiagnosticSettings": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Send NSG logs and platform metrics (VM, NIC, LB, archive blob) to the workspace."
+      }
+    },
+    "enableBlobArchive": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Upload every rotated log file to a private Blob Storage account (Cool tier)."
+      }
+    },
+    "blobRetentionDays": {
+      "type": "int",
+      "defaultValue": 30,
+      "minValue": 1,
+      "metadata": {
+        "description": "Days archived logs are kept in Blob Storage before the lifecycle policy deletes them."
+      }
+    },
+    "archiveStorageAccountName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Override the generated archive account name (3-24 lowercase letters/digits, globally unique)."
+      }
+    },
+    "archiveContainerName": {
+      "type": "string",
+      "defaultValue": "syslog-archive"
+    },
+    "archiveReplicationType": {
+      "type": "string",
+      "defaultValue": "ZRS",
+      "allowedValues": [
+        "LRS",
+        "ZRS",
+        "GRS",
+        "GZRS",
+        "RAGRS",
+        "RAGZRS"
+      ],
+      "metadata": {
+        "description": "ZRS keeps the archive available through a zone outage; GZRS adds a paired region."
+      }
+    },
+    "archiveSoftDeleteDays": {
+      "type": "int",
+      "defaultValue": 7,
+      "minValue": 1,
+      "maxValue": 365,
+      "metadata": {
+        "description": "Blob/container soft delete days."
+      }
+    },
+    "archiveImmutable": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Time-based WORM retention on the container for blobRetentionDays (unlocked; lock it manually once confirmed)."
+      }
+    },
+    "privateEndpointSubnetName": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Subnet (same VNet) for the archive private endpoint. Empty = the collector subnet."
+      }
+    },
+    "blobPrivateDnsZoneId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Resource ID of privatelink.blob.core.windows.net. Empty = rely on the Landing Zone DNS policy."
+      }
+    }
+  },
+  "variables": {
+    "workloadSub": "[subscription().subscriptionId]",
+    "networkSub": "[if(empty(parameters('networkSubscriptionId')), variables('workloadSub'), parameters('networkSubscriptionId'))]",
+    "dnsSub": "[if(empty(parameters('dnsSubscriptionId')), variables('workloadSub'), parameters('dnsSubscriptionId'))]",
+    "managementSub": "[if(empty(parameters('managementSubscriptionId')), variables('workloadSub'), parameters('managementSubscriptionId'))]",
+    "bastionSub": "[if(not(empty(parameters('bastionSubscriptionId'))), parameters('bastionSubscriptionId'), variables('dnsSub'))]",
+    "suffix": "[format('{0}-{1}-{2}', parameters('workload'), parameters('environment'), parameters('locationShort'))]",
+    "rgBaseName": "[if(empty(parameters('resourceGroupName')), format('rg-{0}-001', variables('suffix')), parameters('resourceGroupName'))]",
+    "environmentLong": "[coalesce(tryGet(createObject('prd', 'Production', 'nonprd', 'Non-Production', 'dev', 'Development', 'tst', 'Test', 'uat', 'UAT'), parameters('environment')), parameters('environment'))]",
+    "allTags": "[union(createObject('Environment', variables('environmentLong'), 'Workload', parameters('workload'), 'LandingZone', parameters('landingZoneName'), 'DataClassification', parameters('dataClassification'), 'Criticality', if(equals(parameters('environment'), 'prd'), 'High', 'Medium'), 'ManagedBy', 'Bicep', 'Repository', 'azure-syslog'), parameters('tags'))]",
+    "lbEnabled": "[parameters('enableInternalLoadBalancer')]",
+    "sshCidrs": "[union(parameters('sshAllowedSourceCidrs'), if(parameters('enablePublicIp'), parameters('publicIpSshAllowedCidrs'), createArray()))]",
+    "kvTls": "[and(parameters('enableTls'), equals(parameters('tlsCertificateSource'), 'keyvault'))]",
+    "dnsEnabled": "[not(empty(parameters('privateDnsZoneName')))]",
+    "tlsCn": "[if(variables('dnsEnabled'), format('{0}.{1}', parameters('dnsRecordName'), parameters('privateDnsZoneName')), parameters('dnsRecordName'))]",
+    "kvParts": "[split(parameters('keyVaultId'), '/')]",
+    "keyVaultName": "[if(empty(parameters('keyVaultId')), '', variables('kvParts')[8])]",
+    "subnetId": "[resourceId(variables('networkSub'), parameters('vnetResourceGroupName'), 'Microsoft.Network/virtualNetworks/subnets', parameters('vnetName'), parameters('subnetName'))]",
+    "privateEndpointSubnetId": "[if(empty(parameters('privateEndpointSubnetName')), variables('subnetId'), resourceId(variables('networkSub'), parameters('vnetResourceGroupName'), 'Microsoft.Network/virtualNetworks/subnets', parameters('vnetName'), parameters('privateEndpointSubnetName')))]",
+    "archiveAccountName": "[if(not(parameters('enableBlobArchive')), '', if(not(empty(parameters('archiveStorageAccountName'))), parameters('archiveStorageAccountName'), take(toLower(replace(replace(format('st{0}{1}{2}{3}', parameters('workload'), parameters('environment'), parameters('locationShort'), take(uniqueString(variables('workloadSub'), variables('rgBaseName')), 4)), '-', ''), '_', '')), 24)))]",
+    "guardErrors": "[filter(createArray(if(and(not(parameters('createResourceGroup')), empty(parameters('resourceGroupName'))), 'resourceGroupName is required when createResourceGroup = false.', ''), if(and(variables('kvTls'), empty(parameters('keyVaultId'))), 'keyVaultId is required when tlsCertificateSource = keyvault.', ''), if(and(equals(parameters('ansibleMode'), 'bastion_push'), or(or(empty(parameters('bastionName')), empty(parameters('bastionResourceGroupName'))), empty(parameters('sshAllowedSourceCidrs')))), 'bastion_push needs bastionName, bastionResourceGroupName and the AzureBastionSubnet CIDR in sshAllowedSourceCidrs.', ''), if(and(equals(parameters('ansibleMode'), 'cse'), empty(variables('ansibleBootstrapTemplate'))), 'ansibleMode = cse needs ansibleBootstrapTemplate: run bicep/scripts/build-bootstrap.sh first.', ''), if(and(parameters('enablePublicIp'), empty(parameters('publicIpSshAllowedCidrs'))), 'enablePublicIp = true requires publicIpSshAllowedCidrs (SSH is never opened to the internet).', ''), if(and(not(empty(parameters('privateIpAddresses'))), not(equals(length(parameters('privateIpAddresses')), parameters('vmCount')))), 'privateIpAddresses must be empty or have exactly vmCount entries.', ''), if(not(empty(intersection(parameters('dcrSyslogFacilities'), parameters('dcrCefFacilities')))), 'dcrSyslogFacilities and dcrCefFacilities must not overlap (duplicate ingestion).', ''), if(or(contains(parameters('syslogAllowedSourceCidrs'), '0.0.0.0/0'), contains(parameters('sshAllowedSourceCidrs'), '0.0.0.0/0')), '0.0.0.0/0 is not allowed in syslogAllowedSourceCidrs or sshAllowedSourceCidrs.', ''), if(or(not(contains(parameters('tags'), 'Owner')), not(contains(parameters('tags'), 'CostCenter'))), 'tags must contain at least Owner and CostCenter.', ''), if(and(variables('dnsEnabled'), empty(parameters('privateDnsZoneResourceGroupName'))), 'privateDnsZoneResourceGroupName is required when privateDnsZoneName is set.', '')), lambda('e', not(empty(lambdaVariables('e')))))]",
+    "rgName": "[if(empty(variables('guardErrors')), variables('rgBaseName'), fail(join(variables('guardErrors'), ' | ')))]",
+    "ansibleVars": {
+      "required_ubuntu_release": "[parameters('requiredUbuntuRelease')]",
+      "baseline_ubuntu_pro": "[parameters('ubuntuPro')]",
+      "baseline_ubuntu_pro_services": "[parameters('ubuntuProServices')]",
+      "syslog_allowed_source_cidrs": "[parameters('syslogAllowedSourceCidrs')]",
+      "baseline_ssh_allowed_cidrs": "[variables('sshCidrs')]",
+      "baseline_unattended_reboot": "[parameters('unattendedUpgradesAutoReboot')]",
+      "baseline_unattended_reboot_time": "[parameters('unattendedUpgradesRebootTime')]",
+      "rsyslog_tls_enabled": "[parameters('enableTls')]",
+      "rsyslog_tls_source": "[parameters('tlsCertificateSource')]",
+      "rsyslog_tls_auth_mode": "[parameters('tlsAuthMode')]",
+      "rsyslog_tls_keyvault_name": "[variables('keyVaultName')]",
+      "rsyslog_tls_keyvault_secret_name": "[parameters('tlsKeyvaultCertificateName')]",
+      "rsyslog_tls_selfsigned_cn": "[variables('tlsCn')]",
+      "rsyslog_lb_probe_enabled": "[variables('lbEnabled')]",
+      "rsyslog_forward_to_ama": "[and(and(parameters('enableAma'), parameters('enableDcr')), parameters('rsyslogForwardToAma'))]",
+      "rsyslog_forward_targets": "[parameters('rsyslogForwardTargets')]",
+      "rsyslog_remote_retention_days": "[parameters('localLogRetentionDays')]",
+      "syslog_archive_enabled": "[parameters('enableBlobArchive')]",
+      "syslog_archive_account": "[variables('archiveAccountName')]",
+      "syslog_archive_container": "[parameters('archiveContainerName')]",
+      "rsyslog_remote_file_format": "[parameters('remoteLogFormat')]",
+      "syslog_data_disk_lun": "[if(greater(parameters('dataDiskSizeGb'), 0), 0, null())]"
+    },
+    "ansibleBootstrapTemplate": "#!/usr/bin/env bash\n# Rendered by bicep/scripts/build-bootstrap.sh and executed as root by the Azure Custom Script\n# Extension. Unpacks the embedded Ansible bundle and applies it to this host.\n# Revision: __REVISION__\nset -euo pipefail\numask 077\n\nLOG=/var/log/syslog-lz-bootstrap.log\nexec > >(tee -a \"$LOG\") 2>&1\necho \"[bootstrap] $(date -Is) start, revision __REVISION__\"\n\n# cloud-init may still be installing packages; wait so apt is not locked.\ncloud-init status --wait >/dev/null 2>&1 || true\n\nexport DEBIAN_FRONTEND=noninteractive\nAPT=\"apt-get -o DPkg::Lock::Timeout=600 -y -q\"\nif ! dpkg -s ansible >/dev/null 2>&1; then\n  $APT update\n  $APT install ansible python3\nfi\n\nWORK=/opt/syslog-lz\ninstall -d -m 0700 -o root -g root \"$WORK\"\n\nbase64 -d > \"$WORK/bundle.zip\" <<'BUNDLE'\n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aW5lX2hhcmRlbmluZy90YXNrcy91YnVudHVfcHJvLnltbFBLAQIUAxQAAAAIAAAAIQCetegCqgEAAC4EAAAqAAAAAAAAAAAAAACkgTobAAByb2xlcy9iYXNlbGluZV9oYXJkZW5pbmcvdGFza3MvdXBkYXRlcy55bWxQSwECFAMUAAAACAAAACEAJWQ556EAAABeAQAAQQAAAAAAAAAAAAAApIEsHQAAcm9sZXMvYmFzZWxpbmVfaGFyZGVuaW5nL3RlbXBsYXRlcy81MnVuYXR0ZW5kZWQtdXBncmFkZXMtbG9jYWwuajJQSwECFAMUAAAACAAAACEAbo5HniwBAABCAwAAOgAAAAAAAAAAAAAApIEsHgAAcm9sZXMvYmFzZWxpbmVfaGFyZGVuaW5nL3RlbXBsYXRlcy9hdWRpdC1iYXNlbGluZS5ydWxlcy5qMlBLAQIUAxQAAAAIAAAAIQCv/7AvYwAAAIMAAAA9AAAAAAAAAAAAAACkgbAfAAByb2xlcy9iYXNlbGluZV9oYXJkZW5pbmcvdGVtcGxhdGVzL21vZHByb2JlLWJsYWNrbGlzdC5jb25mLmoyUEsBAhQDFAAAAAgAAAAhAAEMb4B4AQAAAgMAADkAAAAAAAAAAAAAAKSBbiAAAHJvbGVzL2Jhc2VsaW5lX2hhcmRlbmluZy90ZW1wbGF0ZXMvc3NoZC1oYXJkZW5pbmcuY29uZi5qMlBLAQIUAxQAAAAIAAAAIQAx0zkE4wQAADsMAAApAAAAAAAAAAAAAACkgT0iAAByb2xlcy9yc3lzbG9nX2NvbGxlY3Rvci9kZWZhdWx0cy9tYWluLnltbFBLAQIUAxQAAAAIAAAAIQB7eOtO1QsAAGoeAAAvAAAAAAAAAAAAAACkgWcnAAByb2xlcy9yc3lzbG9nX2NvbGxlY3Rvci9maWxlcy9zeXNsb2ctYXJjaGl2ZS5weVBLAQIUAxQAAAAIAAAAIQBs71rWDQEAAGwCAAApAAAAAAAAAAAAAACkgYkzAAByb2xlcy9yc3lzbG9nX2NvbGxlY3Rvci9oYW5kbGVycy9tYWluLnltbFBLAQIUAxQAAAAIAAAAIQB9M40VPQEAAG8CAAAqAAAAAAAAAAAAAACkgd00AAByb2xlcy9yc3lzbG9nX2NvbGxlY3Rvci90YXNrcy9hcHBhcm1vci55bWxQSwECFAMUAAAACAAAACEAIwet554CAABLCAAAKQAAAAAAAAAAAAAApIFiNgAAcm9sZXMvcnN5c2xvZ19jb2xsZWN0b3IvdGFza3MvYXJjaGl2ZS55bWxQSwECFAMUAAAACAAAACEAI87wMSoCAACKBAAAJgAAAAAAAAAAAAAApIFHOQAAcm9sZXMvcnN5c2xvZ19jb2xsZWN0b3IvdGFza3MvZGlzay55bWxQSwECFAMUAAAACAAAACEAXbdMvmcBAACuAwAAKgAAAAAAAAAAAAAApIG1OwAAcm9sZXMvcnN5c2xvZ19jb2xsZWN0b3IvdGFza3MvZmlyZXdhbGwueW1sUEsBAhQDFAAAAAgAAAAhAEPlOt03BAAAKwsAACYAAAAAAAAAAAAAAKSBZD0AAHJvbGVzL3JzeXNsb2dfY29sbGVjdG9yL3Rhc2tzL21haW4ueW1sUEsBAhQDFAAAAAgAAAAhAAWCM3glBQAAoQ4AACUAAAAAAAAAAAAAAKSB30EAAHJvbGVzL3JzeXNsb2dfY29sbGVjdG9yL3Rhc2tzL3Rscy55bWxQSwECFAMUAAAACAAAACEA+Le+Q98GAADjEwAAPQAAAAAAAAAAAAAApIFHRwAAcm9sZXMvcnN5c2xvZ19jb2xsZWN0b3IvdGVtcGxhdGVzLzQwLXJlbW90ZS1jb2xsZWN0b3IuY29uZi5qMlBLAQIUAxQAAAAIAAAAIQAvqu2dnwAAAFcBAAA8AAAAAAAAAAAAAACkgYFOAAByb2xlcy9yc3lzbG9nX2NvbGxlY3Rvci90ZW1wbGF0ZXMvYXBwYXJtb3ItbG9jYWwtcnN5c2xvZ2QuajJQSwECFAMUAAAACAAAACEAANxEjrcBAAAYBAAANQAAAAAAAAAAAAAApIF6TwAAcm9sZXMvcnN5c2xvZ19jb2xsZWN0b3IvdGVtcGxhdGVzL2xvZ3JvdGF0ZS1yZW1vdGUuajJQSwECFAMUAAAACAAAACEAtcrMCDsCAADMAwAAMQAAAAAAAAAAAAAApIGEUQAAcm9sZXMvcnN5c2xvZ19jb2xsZWN0b3IvdGVtcGxhdGVzL3JzeXNsb2cuY29uZi5qMlBLAQIUAxQAAAAIAAAAIQDkpMwlxQEAAAkDAAA7AAAAAAAAAAAAAACkgQ5UAAByb2xlcy9yc3lzbG9nX2NvbGxlY3Rvci90ZW1wbGF0ZXMvc3lzbG9nLWFyY2hpdmUuc2VydmljZS5qMlBLAQIUAxQAAAAIAAAAIQCYpDG4uAAAAOQAAAA5AAAAAAAAAAAAAACkgSxWAAByb2xlcy9yc3lzbG9nX2NvbGxlY3Rvci90ZW1wbGF0ZXMvc3lzbG9nLWFyY2hpdmUudGltZXIuajJQSwUGAAAAACIAIgDECwAAO1cAAAAA\nBUNDLE\n\nrm -rf \"$WORK/ansible.new\"\npython3 -m zipfile -e \"$WORK/bundle.zip\" \"$WORK/ansible.new\"\nrm -rf \"$WORK/ansible\"\nmv \"$WORK/ansible.new\" \"$WORK/ansible\"\n\ncat > \"$WORK/terraform-vars.json\" <<'VARS'\n__VARS_JSON__\nVARS\n\ncd \"$WORK/ansible\"\nexport ANSIBLE_CONFIG=\"$WORK/ansible/ansible.cfg\"\nexport ANSIBLE_FORCE_COLOR=0\nansible-playbook -i inventory/local.yml site.yml -e \"@$WORK/terraform-vars.json\"\n\nif [ \"__RECONVERGE__\" = \"true\" ]; then\n# Weekly drift correction: re-apply the same revision.\ncat > /etc/systemd/system/syslog-lz-converge.service <<'UNIT'\n[Unit]\nDescription=Re-apply syslog collector Ansible configuration (drift correction)\nWants=network-online.target\nAfter=network-online.target\n\n[Service]\nType=oneshot\nWorkingDirectory=/opt/syslog-lz/ansible\nEnvironment=ANSIBLE_CONFIG=/opt/syslog-lz/ansible/ansible.cfg\nExecStart=/usr/bin/ansible-playbook -i inventory/local.yml site.yml -e @/opt/syslog-lz/terraform-vars.json\nUNIT\n\ncat > /etc/systemd/system/syslog-lz-converge.timer <<'UNIT'\n[Unit]\nDescription=Weekly syslog collector configuration drift correction\n\n[Timer]\nOnCalendar=Sun 02:00\nRandomizedDelaySec=1h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\nUNIT\n\nsystemctl daemon-reload\nsystemctl enable --now syslog-lz-converge.timer\nfi\n\necho \"[bootstrap] $(date -Is) done\"\n"
+  },
+  "resources": [
+    {
+      "condition": "[parameters('createResourceGroup')]",
+      "type": "Microsoft.Resources/resourceGroups",
+      "apiVersion": "2024-03-01",
+      "name": "[variables('rgName')]",
+      "location": "[parameters('location')]",
+      "tags": "[variables('allTags')]"
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('syslog-collector-{0}', variables('suffix'))]",
+      "resourceGroup": "[variables('rgName')]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "suffix": {
+            "value": "[variables('suffix')]"
+          },
+          "tags": {
+            "value": "[variables('allTags')]"
+          },
+          "subnetId": {
+            "value": "[variables('subnetId')]"
+          },
+          "privateIpAddresses": {
+            "value": "[parameters('privateIpAddresses')]"
+          },
+          "syslogAllowedSourceCidrs": {
+            "value": "[parameters('syslogAllowedSourceCidrs')]"
+          },
+          "sshCidrs": {
+            "value": "[variables('sshCidrs')]"
+          },
+          "enableTls": {
+            "value": "[parameters('enableTls')]"
+          },
+          "lbEnabled": {
+            "value": "[variables('lbEnabled')]"
+          },
+          "lbPrivateIpAddress": {
+            "value": "[parameters('lbPrivateIpAddress')]"
+          },
+          "enablePublicIp": {
+            "value": "[parameters('enablePublicIp')]"
+          },
+          "vmCount": {
+            "value": "[parameters('vmCount')]"
+          },
+          "vmSize": {
+            "value": "[parameters('vmSize')]"
+          },
+          "zones": {
+            "value": "[parameters('zones')]"
+          },
+          "sourceImage": {
+            "value": "[parameters('sourceImage')]"
+          },
+          "ubuntuPro": {
+            "value": "[parameters('ubuntuPro')]"
+          },
+          "adminUsername": {
+            "value": "[parameters('adminUsername')]"
+          },
+          "adminSshPublicKey": {
+            "value": "[parameters('adminSshPublicKey')]"
+          },
+          "osDiskType": {
+            "value": "[parameters('osDiskType')]"
+          },
+          "osDiskSizeGb": {
+            "value": "[parameters('osDiskSizeGb')]"
+          },
+          "dataDiskSizeGb": {
+            "value": "[parameters('dataDiskSizeGb')]"
+          },
+          "dataDiskType": {
+            "value": "[parameters('dataDiskType')]"
+          },
+          "encryptionAtHostEnabled": {
+            "value": "[parameters('encryptionAtHostEnabled')]"
+          },
+          "diskEncryptionSetId": {
+            "value": "[parameters('diskEncryptionSetId')]"
+          },
+          "acceleratedNetworkingEnabled": {
+            "value": "[parameters('acceleratedNetworkingEnabled')]"
+          },
+          "enableEntraSshLogin": {
+            "value": "[parameters('enableEntraSshLogin')]"
+          },
+          "entraAdminGroupObjectIds": {
+            "value": "[parameters('entraAdminGroupObjectIds')]"
+          },
+          "enableAma": {
+            "value": "[parameters('enableAma')]"
+          },
+          "enableDcr": {
+            "value": "[parameters('enableDcr')]"
+          },
+          "workspaceId": {
+            "value": "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('managementSub'), parameters('logAnalyticsWorkspaceResourceGroupName')), 'Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]"
+          },
+          "workspaceLocation": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', variables('managementSub'), parameters('logAnalyticsWorkspaceResourceGroupName')), 'Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName')), '2023-09-01', 'full').location]"
+          },
+          "workspaceName": {
+            "value": "[parameters('logAnalyticsWorkspaceName')]"
+          },
+          "dcrSyslogFacilities": {
+            "value": "[parameters('dcrSyslogFacilities')]"
+          },
+          "dcrSyslogLogLevels": {
+            "value": "[parameters('dcrSyslogLogLevels')]"
+          },
+          "dcrCefFacilities": {
+            "value": "[parameters('dcrCefFacilities')]"
+          },
+          "enableDiagnosticSettings": {
+            "value": "[parameters('enableDiagnosticSettings')]"
+          },
+          "enableBlobArchive": {
+            "value": "[parameters('enableBlobArchive')]"
+          },
+          "archiveAccountName": {
+            "value": "[variables('archiveAccountName')]"
+          },
+          "archiveContainerName": {
+            "value": "[parameters('archiveContainerName')]"
+          },
+          "archiveReplicationType": {
+            "value": "[parameters('archiveReplicationType')]"
+          },
+          "archiveSoftDeleteDays": {
+            "value": "[parameters('archiveSoftDeleteDays')]"
+          },
+          "archiveImmutable": {
+            "value": "[parameters('archiveImmutable')]"
+          },
+          "blobRetentionDays": {
+            "value": "[parameters('blobRetentionDays')]"
+          },
+          "privateEndpointSubnetId": {
+            "value": "[variables('privateEndpointSubnetId')]"
+          },
+          "blobPrivateDnsZoneId": {
+            "value": "[parameters('blobPrivateDnsZoneId')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "15414587166257551728"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string"
+            },
+            "suffix": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "object"
+            },
+            "subnetId": {
+              "type": "string"
+            },
+            "privateIpAddresses": {
+              "type": "array"
+            },
+            "syslogAllowedSourceCidrs": {
+              "type": "array"
+            },
+            "sshCidrs": {
+              "type": "array"
+            },
+            "enableTls": {
+              "type": "bool"
+            },
+            "lbEnabled": {
+              "type": "bool"
+            },
+            "lbPrivateIpAddress": {
+              "type": "string"
+            },
+            "enablePublicIp": {
+              "type": "bool"
+            },
+            "vmCount": {
+              "type": "int"
+            },
+            "vmSize": {
+              "type": "string"
+            },
+            "zones": {
+              "type": "array"
+            },
+            "sourceImage": {
+              "type": "object"
+            },
+            "ubuntuPro": {
+              "type": "bool"
+            },
+            "adminUsername": {
+              "type": "string"
+            },
+            "adminSshPublicKey": {
+              "type": "string"
+            },
+            "osDiskType": {
+              "type": "string"
+            },
+            "osDiskSizeGb": {
+              "type": "int"
+            },
+            "dataDiskSizeGb": {
+              "type": "int"
+            },
+            "dataDiskType": {
+              "type": "string"
+            },
+            "encryptionAtHostEnabled": {
+              "type": "bool"
+            },
+            "diskEncryptionSetId": {
+              "type": "string"
+            },
+            "acceleratedNetworkingEnabled": {
+              "type": "bool"
+            },
+            "enableEntraSshLogin": {
+              "type": "bool"
+            },
+            "entraAdminGroupObjectIds": {
+              "type": "array"
+            },
+            "enableAma": {
+              "type": "bool"
+            },
+            "enableDcr": {
+              "type": "bool"
+            },
+            "workspaceId": {
+              "type": "string"
+            },
+            "workspaceLocation": {
+              "type": "string"
+            },
+            "workspaceName": {
+              "type": "string"
+            },
+            "dcrSyslogFacilities": {
+              "type": "array"
+            },
+            "dcrSyslogLogLevels": {
+              "type": "array"
+            },
+            "dcrCefFacilities": {
+              "type": "array"
+            },
+            "enableDiagnosticSettings": {
+              "type": "bool"
+            },
+            "enableBlobArchive": {
+              "type": "bool"
+            },
+            "archiveAccountName": {
+              "type": "string"
+            },
+            "archiveContainerName": {
+              "type": "string"
+            },
+            "archiveReplicationType": {
+              "type": "string"
+            },
+            "archiveSoftDeleteDays": {
+              "type": "int"
+            },
+            "archiveImmutable": {
+              "type": "bool"
+            },
+            "blobRetentionDays": {
+              "type": "int"
+            },
+            "privateEndpointSubnetId": {
+              "type": "string"
+            },
+            "blobPrivateDnsZoneId": {
+              "type": "string"
+            }
+          },
+          "variables": {
+            "copy": [
+              {
+                "name": "instances",
+                "count": "[length(range(0, parameters('vmCount')))]",
+                "input": {
+                  "key": "[padLeft(string(add(range(0, parameters('vmCount'))[copyIndex('instances')], 1)), 2, '0')]",
+                  "name": "[format('vm-{0}-{1}', parameters('suffix'), padLeft(string(add(range(0, parameters('vmCount'))[copyIndex('instances')], 1)), 2, '0'))]",
+                  "zone": "[if(empty(parameters('zones')), '', parameters('zones')[mod(range(0, parameters('vmCount'))[copyIndex('instances')], length(parameters('zones')))])]",
+                  "privateIp": "[if(empty(parameters('privateIpAddresses')), '', parameters('privateIpAddresses')[range(0, parameters('vmCount'))[copyIndex('instances')]])]"
+                }
+              },
+              {
+                "name": "syslogRules",
+                "count": "[length(variables('syslogPorts'))]",
+                "input": {
+                  "name": "[format('Allow-{0}-Inbound', variables('syslogPorts')[copyIndex('syslogRules')].name)]",
+                  "properties": {
+                    "description": "Syslog from approved Landing Zone source ranges only",
+                    "priority": "[add(200, mul(copyIndex('syslogRules'), 10))]",
+                    "direction": "Inbound",
+                    "access": "Allow",
+                    "protocol": "[variables('syslogPorts')[copyIndex('syslogRules')].protocol]",
+                    "sourcePortRange": "*",
+                    "destinationPortRange": "[string(variables('syslogPorts')[copyIndex('syslogRules')].port)]",
+                    "sourceAddressPrefixes": "[parameters('syslogAllowedSourceCidrs')]",
+                    "destinationApplicationSecurityGroups": [
+                      {
+                        "id": "[resourceId('Microsoft.Network/applicationSecurityGroups', variables('names').asg)]"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "entraPairs",
+                "count": "[length(range(0, if(parameters('enableEntraSshLogin'), mul(parameters('vmCount'), variables('groupCount')), 0)))]",
+                "input": {
+                  "vm": "[div(range(0, if(parameters('enableEntraSshLogin'), mul(parameters('vmCount'), variables('groupCount')), 0))[copyIndex('entraPairs')], variables('groupCount'))]",
+                  "group": "[parameters('entraAdminGroupObjectIds')[mod(range(0, if(parameters('enableEntraSshLogin'), mul(parameters('vmCount'), variables('groupCount')), 0))[copyIndex('entraPairs')], variables('groupCount'))]]"
+                }
+              }
+            ],
+            "names": {
+              "nsg": "[format('nsg-{0}-001', parameters('suffix'))]",
+              "asg": "[format('asg-{0}-001', parameters('suffix'))]",
+              "lb": "[format('lbi-{0}-001', parameters('suffix'))]",
+              "avset": "[format('avail-{0}-001', parameters('suffix'))]",
+              "dcr": "[format('dcr-{0}-001', parameters('suffix'))]"
+            },
+            "useAvset": "[empty(parameters('zones'))]",
+            "hasDataDisk": "[greater(parameters('dataDiskSizeGb'), 0)]",
+            "hasDes": "[not(empty(parameters('diskEncryptionSetId')))]",
+            "cefEnabled": "[not(empty(parameters('dcrCefFacilities')))]",
+            "dcrEnabled": "[and(parameters('enableAma'), parameters('enableDcr'))]",
+            "syslogPorts": "[concat(createArray(createObject('name', 'syslog-udp-514', 'protocol', 'Udp', 'port', 514), createObject('name', 'syslog-tcp-514', 'protocol', 'Tcp', 'port', 514)), if(parameters('enableTls'), createArray(createObject('name', 'syslog-tls-6514', 'protocol', 'Tcp', 'port', 6514)), createArray()))]",
+            "roleVmAdminLogin": "1c0163c0-47e6-4577-8991-ea5c82e286e4",
+            "roleBlobDataContributor": "ba92f5b4-2d11-453d-a403-e96b0029c9fe",
+            "sshRule": "[if(empty(parameters('sshCidrs')), createArray(), createArray(createObject('name', 'Allow-SSH-Bastion-Inbound', 'properties', createObject('description', 'SSH from Azure Bastion (and explicit admin ranges) only', 'priority', 300, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourcePortRange', '*', 'destinationPortRange', '22', 'sourceAddressPrefixes', parameters('sshCidrs'), 'destinationApplicationSecurityGroups', createArray(createObject('id', resourceId('Microsoft.Network/applicationSecurityGroups', variables('names').asg)))))))]",
+            "probeRule": "[if(not(parameters('lbEnabled')), createArray(), createArray(createObject('name', 'Allow-AzureLoadBalancer-Probe-Inbound', 'properties', createObject('priority', 310, 'direction', 'Inbound', 'access', 'Allow', 'protocol', 'Tcp', 'sourcePortRange', '*', 'destinationPortRange', '514', 'sourceAddressPrefix', 'AzureLoadBalancer', 'destinationApplicationSecurityGroups', createArray(createObject('id', resourceId('Microsoft.Network/applicationSecurityGroups', variables('names').asg)))))))]",
+            "denyRule": [
+              {
+                "name": "Deny-All-Inbound",
+                "properties": {
+                  "priority": 4000,
+                  "direction": "Inbound",
+                  "access": "Deny",
+                  "protocol": "*",
+                  "sourcePortRange": "*",
+                  "destinationPortRange": "*",
+                  "sourceAddressPrefix": "*",
+                  "destinationAddressPrefix": "*"
+                }
+              }
+            ],
+            "lbFeId": "[resourceId('Microsoft.Network/loadBalancers/frontendIPConfigurations', variables('names').lb, 'fe-syslog')]",
+            "lbBeId": "[resourceId('Microsoft.Network/loadBalancers/backendAddressPools', variables('names').lb, 'be-syslog')]",
+            "lbProbeId": "[resourceId('Microsoft.Network/loadBalancers/probes', variables('names').lb, 'probe-tcp-514')]",
+            "cloudInit": "#cloud-config\n# First-boot only. Kept static: changing custom_data forces VM replacement.\n# Heavy lifting (hardening + rsyslog) is done by Ansible, which the Custom\n# Script Extension starts after cloud-init has finished.\n\ndisable_root: true\nssh_pwauth: false\n\npackage_update: true\npackage_upgrade: false\n\n# Pre-stage Ansible so the CSE run is quick. Ubuntu's \"ansible\" package\n# bundles community.general and ansible.posix, so the VM needs no egress to\n# Ansible Galaxy - only to the Ubuntu mirrors (via the hub firewall).\npackages:\n  - ansible\n  - python3\n  - rsyslog\n  - rsyslog-gnutls\n  - ufw\n  - unattended-upgrades\n\nwrite_files:\n  - path: /etc/issue.net\n    permissions: \"0644\"\n    content: |\n      Authorised access only. Activity on this system is logged and monitored.\n",
+            "groupCount": "[length(parameters('entraAdminGroupObjectIds'))]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/applicationSecurityGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[variables('names').asg]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]"
+            },
+            {
+              "type": "Microsoft.Network/networkSecurityGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[variables('names').nsg]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "securityRules": "[concat(variables('syslogRules'), variables('sshRule'), variables('probeRule'), variables('denyRule'))]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/applicationSecurityGroups', variables('names').asg)]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "pip",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[parameters('enablePublicIp')]",
+              "type": "Microsoft.Network/publicIPAddresses",
+              "apiVersion": "2024-05-01",
+              "name": "[format('pip-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key)]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "sku": {
+                "name": "Standard"
+              },
+              "zones": "[if(empty(variables('instances')[copyIndex()].zone), null(), createArray(variables('instances')[copyIndex()].zone))]",
+              "properties": {
+                "publicIPAllocationMethod": "Static"
+              }
+            },
+            {
+              "condition": "[parameters('lbEnabled')]",
+              "type": "Microsoft.Network/loadBalancers",
+              "apiVersion": "2024-05-01",
+              "name": "[variables('names').lb]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "sku": {
+                "name": "Standard",
+                "tier": "Regional"
+              },
+              "properties": {
+                "copy": [
+                  {
+                    "name": "loadBalancingRules",
+                    "count": "[length(variables('syslogPorts'))]",
+                    "input": {
+                      "name": "[variables('syslogPorts')[copyIndex('loadBalancingRules')].name]",
+                      "properties": {
+                        "protocol": "[variables('syslogPorts')[copyIndex('loadBalancingRules')].protocol]",
+                        "frontendPort": "[variables('syslogPorts')[copyIndex('loadBalancingRules')].port]",
+                        "backendPort": "[variables('syslogPorts')[copyIndex('loadBalancingRules')].port]",
+                        "frontendIPConfiguration": {
+                          "id": "[variables('lbFeId')]"
+                        },
+                        "backendAddressPool": {
+                          "id": "[variables('lbBeId')]"
+                        },
+                        "probe": {
+                          "id": "[variables('lbProbeId')]"
+                        },
+                        "disableOutboundSnat": true,
+                        "idleTimeoutInMinutes": 30,
+                        "enableTcpReset": "[equals(variables('syslogPorts')[copyIndex('loadBalancingRules')].protocol, 'Tcp')]",
+                        "loadDistribution": "Default"
+                      }
+                    }
+                  }
+                ],
+                "frontendIPConfigurations": [
+                  {
+                    "name": "fe-syslog",
+                    "zones": "[if(empty(parameters('zones')), null(), parameters('zones'))]",
+                    "properties": {
+                      "subnet": {
+                        "id": "[parameters('subnetId')]"
+                      },
+                      "privateIPAllocationMethod": "[if(empty(parameters('lbPrivateIpAddress')), 'Dynamic', 'Static')]",
+                      "privateIPAddress": "[if(empty(parameters('lbPrivateIpAddress')), null(), parameters('lbPrivateIpAddress'))]"
+                    }
+                  }
+                ],
+                "backendAddressPools": [
+                  {
+                    "name": "be-syslog"
+                  }
+                ],
+                "probes": [
+                  {
+                    "name": "probe-tcp-514",
+                    "properties": {
+                      "protocol": "Tcp",
+                      "port": 514,
+                      "intervalInSeconds": 5,
+                      "numberOfProbes": 2,
+                      "probeThreshold": 1
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "copy": {
+                "name": "nic",
+                "count": "[length(variables('instances'))]"
+              },
+              "type": "Microsoft.Network/networkInterfaces",
+              "apiVersion": "2024-05-01",
+              "name": "[format('nic-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key)]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "enableAcceleratedNetworking": "[parameters('acceleratedNetworkingEnabled')]",
+                "networkSecurityGroup": {
+                  "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('names').nsg)]"
+                },
+                "ipConfigurations": [
+                  {
+                    "name": "ipconfig1",
+                    "properties": {
+                      "primary": true,
+                      "subnet": {
+                        "id": "[parameters('subnetId')]"
+                      },
+                      "privateIPAllocationMethod": "[if(empty(variables('instances')[copyIndex()].privateIp), 'Dynamic', 'Static')]",
+                      "privateIPAddress": "[if(empty(variables('instances')[copyIndex()].privateIp), null(), variables('instances')[copyIndex()].privateIp)]",
+                      "publicIPAddress": "[if(parameters('enablePublicIp'), createObject('id', resourceId('Microsoft.Network/publicIPAddresses', format('pip-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key))), null())]",
+                      "applicationSecurityGroups": [
+                        {
+                          "id": "[resourceId('Microsoft.Network/applicationSecurityGroups', variables('names').asg)]"
+                        }
+                      ],
+                      "loadBalancerBackendAddressPools": "[if(parameters('lbEnabled'), createArray(createObject('id', variables('lbBeId'))), createArray())]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/applicationSecurityGroups', variables('names').asg)]",
+                "[resourceId('Microsoft.Network/loadBalancers', variables('names').lb)]",
+                "[resourceId('Microsoft.Network/networkSecurityGroups', variables('names').nsg)]",
+                "[resourceId('Microsoft.Network/publicIPAddresses', format('pip-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key))]"
+              ]
+            },
+            {
+              "condition": "[variables('useAvset')]",
+              "type": "Microsoft.Compute/availabilitySets",
+              "apiVersion": "2024-07-01",
+              "name": "[variables('names').avset]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "sku": {
+                "name": "Aligned"
+              },
+              "properties": {
+                "platformFaultDomainCount": 2,
+                "platformUpdateDomainCount": 5
+              }
+            },
+            {
+              "copy": {
+                "name": "logDisk",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[variables('hasDataDisk')]",
+              "type": "Microsoft.Compute/disks",
+              "apiVersion": "2024-03-02",
+              "name": "[format('disk-{0}-{1}-logs', parameters('suffix'), variables('instances')[copyIndex()].key)]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "zones": "[if(empty(variables('instances')[copyIndex()].zone), null(), createArray(variables('instances')[copyIndex()].zone))]",
+              "sku": {
+                "name": "[parameters('dataDiskType')]"
+              },
+              "properties": {
+                "creationData": {
+                  "createOption": "Empty"
+                },
+                "diskSizeGB": "[parameters('dataDiskSizeGb')]",
+                "encryption": "[if(variables('hasDes'), createObject('type', 'EncryptionAtRestWithCustomerKey', 'diskEncryptionSetId', parameters('diskEncryptionSetId')), null())]",
+                "networkAccessPolicy": "DenyAll",
+                "publicNetworkAccess": "Disabled"
+              }
+            },
+            {
+              "copy": {
+                "name": "vm",
+                "count": "[length(variables('instances'))]"
+              },
+              "type": "Microsoft.Compute/virtualMachines",
+              "apiVersion": "2024-07-01",
+              "name": "[variables('instances')[copyIndex()].name]",
+              "location": "[parameters('location')]",
+              "tags": "[union(parameters('tags'), createObject('Role', 'syslog-collector'))]",
+              "zones": "[if(empty(variables('instances')[copyIndex()].zone), null(), createArray(variables('instances')[copyIndex()].zone))]",
+              "identity": {
+                "type": "SystemAssigned"
+              },
+              "properties": {
+                "availabilitySet": "[if(variables('useAvset'), createObject('id', resourceId('Microsoft.Compute/availabilitySets', variables('names').avset)), null())]",
+                "hardwareProfile": {
+                  "vmSize": "[parameters('vmSize')]"
+                },
+                "licenseType": "[if(parameters('ubuntuPro'), 'UBUNTU_PRO', null())]",
+                "storageProfile": {
+                  "imageReference": "[parameters('sourceImage')]",
+                  "osDisk": {
+                    "name": "[format('osdisk-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key)]",
+                    "createOption": "FromImage",
+                    "caching": "ReadWrite",
+                    "diskSizeGB": "[parameters('osDiskSizeGb')]",
+                    "deleteOption": "Delete",
+                    "managedDisk": {
+                      "storageAccountType": "[parameters('osDiskType')]",
+                      "diskEncryptionSet": "[if(variables('hasDes'), createObject('id', parameters('diskEncryptionSetId')), null())]"
+                    }
+                  },
+                  "dataDisks": "[if(variables('hasDataDisk'), createArray(createObject('lun', 0, 'createOption', 'Attach', 'caching', 'None', 'deleteOption', 'Detach', 'managedDisk', createObject('id', resourceId('Microsoft.Compute/disks', format('disk-{0}-{1}-logs', parameters('suffix'), variables('instances')[copyIndex()].key))))), createArray())]"
+                },
+                "osProfile": {
+                  "computerName": "[variables('instances')[copyIndex()].name]",
+                  "adminUsername": "[parameters('adminUsername')]",
+                  "customData": "[base64(variables('cloudInit'))]",
+                  "linuxConfiguration": {
+                    "disablePasswordAuthentication": true,
+                    "provisionVMAgent": true,
+                    "ssh": {
+                      "publicKeys": [
+                        {
+                          "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                          "keyData": "[parameters('adminSshPublicKey')]"
+                        }
+                      ]
+                    },
+                    "patchSettings": {
+                      "patchMode": "ImageDefault",
+                      "assessmentMode": "AutomaticByPlatform"
+                    }
+                  }
+                },
+                "securityProfile": {
+                  "securityType": "TrustedLaunch",
+                  "uefiSettings": {
+                    "secureBootEnabled": true,
+                    "vTpmEnabled": true
+                  },
+                  "encryptionAtHost": "[parameters('encryptionAtHostEnabled')]"
+                },
+                "networkProfile": {
+                  "networkInterfaces": [
+                    {
+                      "id": "[resourceId('Microsoft.Network/networkInterfaces', format('nic-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key))]",
+                      "properties": {
+                        "primary": true
+                      }
+                    }
+                  ]
+                },
+                "diagnosticsProfile": {
+                  "bootDiagnostics": {
+                    "enabled": true
+                  }
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/availabilitySets', variables('names').avset)]",
+                "[resourceId('Microsoft.Compute/disks', format('disk-{0}-{1}-logs', parameters('suffix'), variables('instances')[copyIndex()].key))]",
+                "[resourceId('Microsoft.Network/networkInterfaces', format('nic-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key))]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "ama",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[parameters('enableAma')]",
+              "type": "Microsoft.Compute/virtualMachines/extensions",
+              "apiVersion": "2024-07-01",
+              "name": "[format('{0}/{1}', variables('instances')[copyIndex()].name, 'AzureMonitorLinuxAgent')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "publisher": "Microsoft.Azure.Monitor",
+                "type": "AzureMonitorLinuxAgent",
+                "typeHandlerVersion": "1.0",
+                "autoUpgradeMinorVersion": true,
+                "enableAutomaticUpgrade": true
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "entraSsh",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[parameters('enableEntraSshLogin')]",
+              "type": "Microsoft.Compute/virtualMachines/extensions",
+              "apiVersion": "2024-07-01",
+              "name": "[format('{0}/{1}', variables('instances')[copyIndex()].name, 'AADSSHLoginForLinux')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "publisher": "Microsoft.Azure.ActiveDirectory",
+                "type": "AADSSHLoginForLinux",
+                "typeHandlerVersion": "1.0",
+                "autoUpgradeMinorVersion": true
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachines/extensions', variables('instances')[copyIndex()].name, 'AzureMonitorLinuxAgent')]",
+                "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "entraSshAdmin",
+                "count": "[length(variables('entraPairs'))]"
+              },
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[variables('entraPairs')[copyIndex()].vm].name)]",
+              "name": "[guid(resourceId('Microsoft.Compute/virtualMachines', variables('instances')[variables('entraPairs')[copyIndex()].vm].name), variables('entraPairs')[copyIndex()].group, variables('roleVmAdminLogin'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roleVmAdminLogin'))]",
+                "principalId": "[variables('entraPairs')[copyIndex()].group]",
+                "principalType": "Group"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[variables('entraPairs')[copyIndex()].vm].name)]",
+                "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[variables('entraPairs')[copyIndex()].vm].name)]"
+              ]
+            },
+            {
+              "condition": "[variables('dcrEnabled')]",
+              "type": "Microsoft.Insights/dataCollectionRules",
+              "apiVersion": "2023-03-11",
+              "name": "[variables('names').dcr]",
+              "location": "[parameters('workspaceLocation')]",
+              "kind": "Linux",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "description": "[format('Central syslog collector: forward received syslog to {0}', parameters('workspaceName'))]",
+                "dataSources": {
+                  "syslog": "[concat(createArray(createObject('name', 'syslog-remote', 'streams', createArray('Microsoft-Syslog'), 'facilityNames', parameters('dcrSyslogFacilities'), 'logLevels', parameters('dcrSyslogLogLevels'))), if(variables('cefEnabled'), createArray(createObject('name', 'cef-remote', 'streams', createArray('Microsoft-CommonSecurityLog'), 'facilityNames', parameters('dcrCefFacilities'), 'logLevels', createArray('*'))), createArray()))]"
+                },
+                "destinations": {
+                  "logAnalytics": [
+                    {
+                      "name": "law-central",
+                      "workspaceResourceId": "[parameters('workspaceId')]"
+                    }
+                  ]
+                },
+                "dataFlows": "[concat(createArray(createObject('streams', createArray('Microsoft-Syslog'), 'destinations', createArray('law-central'))), if(variables('cefEnabled'), createArray(createObject('streams', createArray('Microsoft-CommonSecurityLog'), 'destinations', createArray('law-central'))), createArray()))]"
+              }
+            },
+            {
+              "copy": {
+                "name": "dcra",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[variables('dcrEnabled')]",
+              "type": "Microsoft.Insights/dataCollectionRuleAssociations",
+              "apiVersion": "2023-03-11",
+              "scope": "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]",
+              "name": "[format('dcra-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key)]",
+              "properties": {
+                "dataCollectionRuleId": "[resourceId('Microsoft.Insights/dataCollectionRules', variables('names').dcr)]",
+                "description": "[format('Syslog collector -> {0}', parameters('workspaceName'))]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachines/extensions', variables('instances')[copyIndex()].name, 'AzureMonitorLinuxAgent')]",
+                "[resourceId('Microsoft.Insights/dataCollectionRules', variables('names').dcr)]",
+                "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]"
+              ]
+            },
+            {
+              "condition": "[parameters('enableDiagnosticSettings')]",
+              "type": "Microsoft.Insights/diagnosticSettings",
+              "apiVersion": "2021-05-01-preview",
+              "scope": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('names').nsg)]",
+              "name": "diag-to-law",
+              "properties": {
+                "workspaceId": "[parameters('workspaceId')]",
+                "logs": [
+                  {
+                    "category": "NetworkSecurityGroupEvent",
+                    "enabled": true
+                  },
+                  {
+                    "category": "NetworkSecurityGroupRuleCounter",
+                    "enabled": true
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkSecurityGroups', variables('names').nsg)]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "vmDiag",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[parameters('enableDiagnosticSettings')]",
+              "type": "Microsoft.Insights/diagnosticSettings",
+              "apiVersion": "2021-05-01-preview",
+              "scope": "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]",
+              "name": "diag-to-law",
+              "properties": {
+                "workspaceId": "[parameters('workspaceId')]",
+                "metrics": [
+                  {
+                    "category": "AllMetrics",
+                    "enabled": true
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "nicDiag",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[parameters('enableDiagnosticSettings')]",
+              "type": "Microsoft.Insights/diagnosticSettings",
+              "apiVersion": "2021-05-01-preview",
+              "scope": "[resourceId('Microsoft.Network/networkInterfaces', format('nic-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key))]",
+              "name": "diag-to-law",
+              "properties": {
+                "workspaceId": "[parameters('workspaceId')]",
+                "metrics": [
+                  {
+                    "category": "AllMetrics",
+                    "enabled": true
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/networkInterfaces', format('nic-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key))]"
+              ]
+            },
+            {
+              "condition": "[and(parameters('enableDiagnosticSettings'), parameters('lbEnabled'))]",
+              "type": "Microsoft.Insights/diagnosticSettings",
+              "apiVersion": "2021-05-01-preview",
+              "scope": "[resourceId('Microsoft.Network/loadBalancers', variables('names').lb)]",
+              "name": "diag-to-law",
+              "properties": {
+                "workspaceId": "[parameters('workspaceId')]",
+                "metrics": [
+                  {
+                    "category": "AllMetrics",
+                    "enabled": true
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/loadBalancers', variables('names').lb)]"
+              ]
+            },
+            {
+              "condition": "[parameters('enableBlobArchive')]",
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2023-05-01",
+              "name": "[if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused')]",
+              "location": "[parameters('location')]",
+              "tags": "[union(parameters('tags'), createObject('Role', 'syslog-archive'))]",
+              "kind": "StorageV2",
+              "sku": {
+                "name": "[format('Standard_{0}', parameters('archiveReplicationType'))]"
+              },
+              "properties": {
+                "accessTier": "Cool",
+                "allowSharedKeyAccess": false,
+                "defaultToOAuthAuthentication": true,
+                "publicNetworkAccess": "Disabled",
+                "allowBlobPublicAccess": false,
+                "supportsHttpsTrafficOnly": true,
+                "minimumTlsVersion": "TLS1_2",
+                "allowCrossTenantReplication": false,
+                "isLocalUserEnabled": false,
+                "isSftpEnabled": false,
+                "encryption": {
+                  "requireInfrastructureEncryption": true,
+                  "keySource": "Microsoft.Storage",
+                  "services": {
+                    "blob": {
+                      "enabled": true,
+                      "keyType": "Account"
+                    },
+                    "file": {
+                      "enabled": true,
+                      "keyType": "Account"
+                    }
+                  }
+                },
+                "networkAcls": {
+                  "defaultAction": "Deny",
+                  "bypass": "AzureServices"
+                }
+              }
+            },
+            {
+              "condition": "[parameters('enableBlobArchive')]",
+              "type": "Microsoft.Storage/storageAccounts/blobServices",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default')]",
+              "properties": {
+                "deleteRetentionPolicy": {
+                  "enabled": true,
+                  "days": "[parameters('archiveSoftDeleteDays')]"
+                },
+                "containerDeleteRetentionPolicy": {
+                  "enabled": true,
+                  "days": "[parameters('archiveSoftDeleteDays')]"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'))]"
+              ]
+            },
+            {
+              "condition": "[parameters('enableBlobArchive')]",
+              "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}/{2}', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default', parameters('archiveContainerName'))]",
+              "properties": {
+                "publicAccess": "None"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default')]"
+              ]
+            },
+            {
+              "condition": "[and(parameters('enableBlobArchive'), parameters('archiveImmutable'))]",
+              "type": "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}/{2}/{3}', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default', parameters('archiveContainerName'), 'default')]",
+              "properties": {
+                "immutabilityPeriodSinceCreationInDays": "[parameters('blobRetentionDays')]",
+                "allowProtectedAppendWritesAll": false
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default', parameters('archiveContainerName'))]"
+              ]
+            },
+            {
+              "condition": "[parameters('enableBlobArchive')]",
+              "type": "Microsoft.Storage/storageAccounts/managementPolicies",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default')]",
+              "properties": {
+                "policy": {
+                  "rules": [
+                    {
+                      "name": "syslog-retention",
+                      "enabled": true,
+                      "type": "Lifecycle",
+                      "definition": {
+                        "filters": {
+                          "blobTypes": [
+                            "blockBlob"
+                          ],
+                          "prefixMatch": [
+                            "[format('{0}/', parameters('archiveContainerName'))]"
+                          ]
+                        },
+                        "actions": {
+                          "baseBlob": {
+                            "delete": {
+                              "daysAfterCreationGreaterThan": "[parameters('blobRetentionDays')]"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'))]",
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default', parameters('archiveContainerName'))]"
+              ]
+            },
+            {
+              "copy": {
+                "name": "archiveWriter",
+                "count": "[length(variables('instances'))]"
+              },
+              "condition": "[parameters('enableBlobArchive')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default', parameters('archiveContainerName'))]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default', parameters('archiveContainerName')), variables('instances')[copyIndex()].name, variables('roleBlobDataContributor'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roleBlobDataContributor'))]",
+                "principalId": "[reference(resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name), '2024-07-01', 'full').identity.principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default', parameters('archiveContainerName'))]",
+                "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]"
+              ]
+            },
+            {
+              "condition": "[parameters('enableBlobArchive')]",
+              "type": "Microsoft.Network/privateEndpoints",
+              "apiVersion": "2024-05-01",
+              "name": "[format('pep-{0}-blob', parameters('archiveAccountName'))]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "subnet": {
+                  "id": "[parameters('privateEndpointSubnetId')]"
+                },
+                "customNetworkInterfaceName": "[format('nic-pep-{0}-blob', parameters('archiveAccountName'))]",
+                "privateLinkServiceConnections": [
+                  {
+                    "name": "[format('psc-{0}-blob', parameters('archiveAccountName'))]",
+                    "properties": {
+                      "privateLinkServiceId": "[resourceId('Microsoft.Storage/storageAccounts', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'))]",
+                      "groupIds": [
+                        "blob"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'))]"
+              ]
+            },
+            {
+              "condition": "[and(parameters('enableBlobArchive'), not(empty(parameters('blobPrivateDnsZoneId'))))]",
+              "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+              "apiVersion": "2024-05-01",
+              "name": "[format('{0}/{1}', format('pep-{0}-blob', parameters('archiveAccountName')), 'default')]",
+              "properties": {
+                "privateDnsZoneConfigs": [
+                  {
+                    "name": "privatelink-blob",
+                    "properties": {
+                      "privateDnsZoneId": "[parameters('blobPrivateDnsZoneId')]"
+                    }
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateEndpoints', format('pep-{0}-blob', parameters('archiveAccountName')))]"
+              ]
+            },
+            {
+              "condition": "[and(parameters('enableBlobArchive'), parameters('enableDiagnosticSettings'))]",
+              "type": "Microsoft.Insights/diagnosticSettings",
+              "apiVersion": "2021-05-01-preview",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default')]",
+              "name": "diag-to-law",
+              "properties": {
+                "workspaceId": "[parameters('workspaceId')]",
+                "logs": [
+                  {
+                    "category": "StorageWrite",
+                    "enabled": true
+                  },
+                  {
+                    "category": "StorageDelete",
+                    "enabled": true
+                  }
+                ]
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices', if(parameters('enableBlobArchive'), parameters('archiveAccountName'), 'stunused'), 'default')]"
+              ]
+            }
+          ],
+          "outputs": {
+            "vmNames": {
+              "type": "array",
+              "copy": {
+                "count": "[length(variables('instances'))]",
+                "input": "[variables('instances')[copyIndex()].name]"
+              }
+            },
+            "vmIds": {
+              "type": "array",
+              "copy": {
+                "count": "[length(variables('instances'))]",
+                "input": "[resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name)]"
+              }
+            },
+            "principalIds": {
+              "type": "array",
+              "copy": {
+                "count": "[length(variables('instances'))]",
+                "input": "[reference(resourceId('Microsoft.Compute/virtualMachines', variables('instances')[copyIndex()].name), '2024-07-01', 'full').identity.principalId]"
+              }
+            },
+            "privateIps": {
+              "type": "array",
+              "copy": {
+                "count": "[length(variables('instances'))]",
+                "input": "[reference(resourceId('Microsoft.Network/networkInterfaces', format('nic-{0}-{1}', parameters('suffix'), variables('instances')[copyIndex()].key)), '2024-05-01').ipConfigurations[0].properties.privateIPAddress]"
+              }
+            },
+            "asgId": {
+              "type": "string",
+              "value": "[resourceId('Microsoft.Network/applicationSecurityGroups', variables('names').asg)]"
+            },
+            "dcrId": {
+              "type": "string",
+              "value": "[if(variables('dcrEnabled'), resourceId('Microsoft.Insights/dataCollectionRules', variables('names').dcr), '')]"
+            },
+            "syslogEndpointIp": {
+              "type": "string",
+              "metadata": {
+                "description": "LB frontend if present, otherwise the first VM."
+              },
+              "value": "[if(parameters('lbEnabled'), reference(resourceId('Microsoft.Network/loadBalancers', variables('names').lb), '2024-05-01').frontendIPConfigurations[0].properties.privateIPAddress, reference(resourceId('Microsoft.Network/networkInterfaces', format('nic-{0}-{1}', parameters('suffix'), variables('instances')[0].key)), '2024-05-01').ipConfigurations[0].properties.privateIPAddress)]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[subscriptionResourceId('Microsoft.Resources/resourceGroups', variables('rgName'))]"
+      ]
+    },
+    {
+      "condition": "[variables('kvTls')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('syslog-kv-access-{0}', variables('suffix'))]",
+      "subscriptionId": "[if(variables('kvTls'), variables('kvParts')[2], variables('workloadSub'))]",
+      "resourceGroup": "[if(variables('kvTls'), variables('kvParts')[4], variables('rgName'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "keyVaultName": {
+            "value": "[variables('keyVaultName')]"
+          },
+          "secretName": {
+            "value": "[parameters('tlsKeyvaultCertificateName')]"
+          },
+          "authorization": {
+            "value": "[parameters('keyVaultAuthorization')]"
+          },
+          "principalIds": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.principalIds.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "2266894652058619418"
+            }
+          },
+          "parameters": {
+            "keyVaultName": {
+              "type": "string"
+            },
+            "secretName": {
+              "type": "string"
+            },
+            "authorization": {
+              "type": "string",
+              "allowedValues": [
+                "rbac",
+                "access_policy"
+              ]
+            },
+            "principalIds": {
+              "type": "array",
+              "metadata": {
+                "description": "System-assigned identity object IDs of the collectors."
+              }
+            }
+          },
+          "variables": {
+            "roleKvSecretsUser": "4633458b-17de-408a-b874-0445c86b69e6"
+          },
+          "resources": [
+            {
+              "copy": {
+                "name": "secretReader",
+                "count": "[length(parameters('principalIds'))]"
+              },
+              "condition": "[equals(parameters('authorization'), 'rbac')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', parameters('keyVaultName'), parameters('secretName'))]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults/secrets', parameters('keyVaultName'), parameters('secretName')), parameters('principalIds')[copyIndex()], variables('roleKvSecretsUser'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('roleKvSecretsUser'))]",
+                "principalId": "[parameters('principalIds')[copyIndex()]]",
+                "principalType": "ServicePrincipal"
+              }
+            },
+            {
+              "condition": "[equals(parameters('authorization'), 'access_policy')]",
+              "type": "Microsoft.KeyVault/vaults/accessPolicies",
+              "apiVersion": "2023-07-01",
+              "name": "[format('{0}/{1}', parameters('keyVaultName'), 'add')]",
+              "properties": {
+                "copy": [
+                  {
+                    "name": "accessPolicies",
+                    "count": "[length(parameters('principalIds'))]",
+                    "input": {
+                      "tenantId": "[subscription().tenantId]",
+                      "objectId": "[parameters('principalIds')[copyIndex('accessPolicies')]]",
+                      "permissions": {
+                        "secrets": [
+                          "get"
+                        ],
+                        "certificates": [
+                          "get"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix')))]"
+      ]
+    },
+    {
+      "condition": "[variables('dnsEnabled')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('syslog-dns-{0}', variables('suffix'))]",
+      "subscriptionId": "[variables('dnsSub')]",
+      "resourceGroup": "[if(variables('dnsEnabled'), parameters('privateDnsZoneResourceGroupName'), variables('rgName'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "zoneName": {
+            "value": "[parameters('privateDnsZoneName')]"
+          },
+          "endpointRecordName": {
+            "value": "[parameters('dnsRecordName')]"
+          },
+          "endpointIp": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.syslogEndpointIp.value]"
+          },
+          "vmNames": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.vmNames.value]"
+          },
+          "vmIps": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.privateIps.value]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "17891288858861910651"
+            }
+          },
+          "parameters": {
+            "zoneName": {
+              "type": "string"
+            },
+            "endpointRecordName": {
+              "type": "string"
+            },
+            "endpointIp": {
+              "type": "string"
+            },
+            "vmNames": {
+              "type": "array"
+            },
+            "vmIps": {
+              "type": "array"
+            }
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Network/privateDnsZones/A",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', parameters('zoneName'), parameters('endpointRecordName'))]",
+              "properties": {
+                "ttl": 300,
+                "aRecords": [
+                  {
+                    "ipv4Address": "[parameters('endpointIp')]"
+                  }
+                ]
+              }
+            },
+            {
+              "copy": {
+                "name": "instance",
+                "count": "[length(parameters('vmNames'))]"
+              },
+              "type": "Microsoft.Network/privateDnsZones/A",
+              "apiVersion": "2024-06-01",
+              "name": "[format('{0}/{1}', parameters('zoneName'), parameters('vmNames')[copyIndex()])]",
+              "properties": {
+                "ttl": 300,
+                "aRecords": [
+                  {
+                    "ipv4Address": "[parameters('vmIps')[copyIndex()]]"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix')))]"
+      ]
+    },
+    {
+      "condition": "[equals(parameters('ansibleMode'), 'cse')]",
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('syslog-ansible-{0}', variables('suffix'))]",
+      "resourceGroup": "[variables('rgName')]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "tags": {
+            "value": "[variables('allTags')]"
+          },
+          "vmNames": {
+            "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.vmNames.value]"
+          },
+          "bootstrapTemplate": {
+            "value": "[variables('ansibleBootstrapTemplate')]"
+          },
+          "varsJson": {
+            "value": "[string(variables('ansibleVars'))]"
+          },
+          "reconvergeWeekly": {
+            "value": "[parameters('ansibleReconvergeWeekly')]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "16444731002500822620"
+            }
+          },
+          "parameters": {
+            "location": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "object"
+            },
+            "vmNames": {
+              "type": "array"
+            },
+            "bootstrapTemplate": {
+              "type": "securestring"
+            },
+            "varsJson": {
+              "type": "string"
+            },
+            "reconvergeWeekly": {
+              "type": "bool"
+            }
+          },
+          "variables": {
+            "revision": "[uniqueString(parameters('bootstrapTemplate'), parameters('varsJson'))]",
+            "script": "[replace(replace(replace(parameters('bootstrapTemplate'), '__VARS_JSON__', parameters('varsJson')), '__REVISION__', variables('revision')), '__RECONVERGE__', if(parameters('reconvergeWeekly'), 'true', 'false'))]"
+          },
+          "resources": [
+            {
+              "copy": {
+                "name": "bootstrap",
+                "count": "[length(parameters('vmNames'))]"
+              },
+              "type": "Microsoft.Compute/virtualMachines/extensions",
+              "apiVersion": "2024-07-01",
+              "name": "[format('{0}/{1}', parameters('vmNames')[copyIndex()], 'ansible-bootstrap')]",
+              "location": "[parameters('location')]",
+              "tags": "[parameters('tags')]",
+              "properties": {
+                "publisher": "Microsoft.Azure.Extensions",
+                "type": "CustomScript",
+                "typeHandlerVersion": "2.1",
+                "autoUpgradeMinorVersion": true,
+                "forceUpdateTag": "[variables('revision')]",
+                "protectedSettings": {
+                  "script": "[base64(variables('script'))]"
+                }
+              }
+            }
+          ],
+          "outputs": {
+            "revision": {
+              "type": "string",
+              "value": "[variables('revision')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix')))]",
+        "[extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', if(variables('kvTls'), variables('kvParts')[2], variables('workloadSub')), if(variables('kvTls'), variables('kvParts')[4], variables('rgName'))), 'Microsoft.Resources/deployments', format('syslog-kv-access-{0}', variables('suffix')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "resourceGroupName": {
+      "type": "string",
+      "value": "[variables('rgName')]"
+    },
+    "syslogEndpointIp": {
+      "type": "string",
+      "metadata": {
+        "description": "IP that syslog senders should target (LB frontend, or the first VM)."
+      },
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.syslogEndpointIp.value]"
+    },
+    "syslogDnsName": {
+      "type": "string",
+      "metadata": {
+        "description": "Recommended DNS name for senders."
+      },
+      "value": "[if(variables('dnsEnabled'), format('{0}.{1}', parameters('dnsRecordName'), parameters('privateDnsZoneName')), format('{0}.<your-private-zone>', parameters('dnsRecordName')))]"
+    },
+    "collectorPrivateIps": {
+      "type": "object",
+      "metadata": {
+        "description": "Private IP of each collector VM."
+      },
+      "value": "[toObject(range(0, parameters('vmCount')), lambda('i', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.vmNames.value[lambdaVariables('i')]), lambda('i', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.privateIps.value[lambdaVariables('i')]))]"
+    },
+    "collectorVmIds": {
+      "type": "array",
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.vmIds.value]"
+    },
+    "collectorPrincipalIds": {
+      "type": "object",
+      "metadata": {
+        "description": "System-assigned managed identity object IDs."
+      },
+      "value": "[toObject(range(0, parameters('vmCount')), lambda('i', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.vmNames.value[lambdaVariables('i')]), lambda('i', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.principalIds.value[lambdaVariables('i')]))]"
+    },
+    "applicationSecurityGroupId": {
+      "type": "string",
+      "metadata": {
+        "description": "Reference this ASG in hub firewall / subnet NSG rules."
+      },
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.asgId.value]"
+    },
+    "dataCollectionRuleId": {
+      "type": "string",
+      "value": "[reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.dcrId.value]"
+    },
+    "bastionSshCommands": {
+      "type": "object",
+      "metadata": {
+        "description": "SSH via Bastion native client (Standard/Premium SKU)."
+      },
+      "value": "[if(empty(parameters('bastionName')), createObject(), toObject(range(0, parameters('vmCount')), lambda('i', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.vmNames.value[lambdaVariables('i')]), lambda('i', join(createArray('az network bastion ssh', format('--name {0}', parameters('bastionName')), format('--resource-group {0}', parameters('bastionResourceGroupName')), format('--subscription {0}', variables('bastionSub')), format('--target-resource-id {0}', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.vmIds.value[lambdaVariables('i')]), format('--auth-type {0}', if(parameters('enableEntraSshLogin'), 'AAD', format('ssh-key --username {0} --ssh-key {1}', parameters('adminUsername'), parameters('sshPrivateKeyPath'))))), ' '))))]"
+    },
+    "testCommands": {
+      "type": "object",
+      "metadata": {
+        "description": "Run from a host inside syslogAllowedSourceCidrs."
+      },
+      "value": {
+        "udp": "[format('logger --server {0} --port 514 --udp ''lz-syslog-test udp''', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.syslogEndpointIp.value)]",
+        "tcp": "[format('logger --server {0} --port 514 --tcp ''lz-syslog-test tcp''', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.syslogEndpointIp.value)]",
+        "tls": "[if(parameters('enableTls'), format('openssl s_client -connect {0}:6514 -brief </dev/null', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.syslogEndpointIp.value), 'TLS disabled')]",
+        "nc_udp": "[format('echo ''<134>lz-syslog-test nc-udp'' | nc -u -w1 {0} 514', reference(extensionResourceId(format('/subscriptions/{0}/resourceGroups/{1}', subscription().subscriptionId, variables('rgName')), 'Microsoft.Resources/deployments', format('syslog-collector-{0}', variables('suffix'))), '2025-04-01').outputs.syslogEndpointIp.value)]",
+        "kql": "Syslog | where TimeGenerated > ago(30m) | where SyslogMessage has 'lz-syslog-test' | project TimeGenerated, HostName, HostIP, Facility, SeverityLevel, SyslogMessage"
+      }
+    },
+    "ansibleExtraVars": {
+      "type": "object",
+      "metadata": {
+        "description": "Inputs for running Ansible yourself (bastion_push / none): save as ansible/terraform-vars.json."
+      },
+      "value": "[variables('ansibleVars')]"
+    },
+    "ansibleBootstrapLog": {
+      "type": "string",
+      "value": "[if(equals(parameters('ansibleMode'), 'cse'), '/var/log/syslog-lz-bootstrap.log on each collector', '')]"
+    },
+    "archiveStorageAccount": {
+      "type": "object",
+      "metadata": {
+        "description": "Private Blob Storage account holding the log archive."
+      },
+      "value": "[if(parameters('enableBlobArchive'), createObject('name', variables('archiveAccountName'), 'container', parameters('archiveContainerName'), 'blob_retention', format('{0} days (lifecycle policy)', parameters('blobRetentionDays')), 'local_ssd', format('{0} days on /var/log/remote', parameters('localLogRetentionDays')), 'layout', '<container>/<collector-vm>/<sender-ip>/<rotated-file>.gz'), createObject())]"
+    }
+  }
+}
