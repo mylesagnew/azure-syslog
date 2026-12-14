@@ -12,7 +12,7 @@ param secretName string
 param authorization string
 
 @description('System-assigned identity object IDs of the collectors.')
-param principalIds string[]
+param principalIds array
 
 var roleKvSecretsUser = '4633458b-17de-408a-b874-0445c86b69e6' // Key Vault Secrets User
 

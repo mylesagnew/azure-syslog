@@ -10,9 +10,9 @@ param tags object
 
 // Network
 param subnetId string
-param privateIpAddresses string[]
-param syslogAllowedSourceCidrs string[]
-param sshCidrs string[]
+param privateIpAddresses array
+param syslogAllowedSourceCidrs array
+param sshCidrs array
 param enableTls bool
 param lbEnabled bool
 param lbPrivateIpAddress string
@@ -21,7 +21,7 @@ param enablePublicIp bool
 // Compute
 param vmCount int
 param vmSize string
-param zones string[]
+param zones array
 param sourceImage object
 param ubuntuPro bool
 param adminUsername string
@@ -34,7 +34,7 @@ param encryptionAtHostEnabled bool
 param diskEncryptionSetId string
 param acceleratedNetworkingEnabled bool
 param enableEntraSshLogin bool
-param entraAdminGroupObjectIds string[]
+param entraAdminGroupObjectIds array
 
 // Monitoring
 param enableAma bool
@@ -42,9 +42,9 @@ param enableDcr bool
 param workspaceId string
 param workspaceLocation string
 param workspaceName string
-param dcrSyslogFacilities string[]
-param dcrSyslogLogLevels string[]
-param dcrCefFacilities string[]
+param dcrSyslogFacilities array
+param dcrSyslogLogLevels array
+param dcrCefFacilities array
 param enableDiagnosticSettings bool
 
 // Archive
@@ -694,10 +694,10 @@ resource archiveDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' 
 // ---------------------------------------------------------------------------
 // Outputs
 // ---------------------------------------------------------------------------
-output vmNames string[] = [for inst in instances: inst.name]
-output vmIds string[] = [for (inst, i) in instances: vm[i].id]
-output principalIds string[] = [for (inst, i) in instances: vm[i].identity.principalId]
-output privateIps string[] = [for (inst, i) in instances: nic[i].properties.ipConfigurations[0].properties.privateIPAddress]
+output vmNames array = [for inst in instances: inst.name]
+output vmIds array = [for (inst, i) in instances: vm[i].id]
+output principalIds array = [for (inst, i) in instances: vm[i].identity.principalId]
+output privateIps array = [for (inst, i) in instances: nic[i].properties.ipConfigurations[0].properties.privateIPAddress]
 output asgId string = asg.id
 output dcrId string = dcrEnabled ? dcr.id : ''
 
