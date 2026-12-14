@@ -2,7 +2,9 @@
 # Post-deployment checks from Cloud Shell - no network path to the VMs needed.
 # Uses 'az vm run-command' (control plane) on every collector:
 #   listeners, firewall, service health, and a UDP + TCP loop-back test.
-# Run from the terraform/ directory after 'terraform apply'.
+# Terraform: run after 'terraform apply' (VM IDs come from terraform output).
+# Bicep:     VM_IDS="$(az deployment sub show -n <deployment> \
+#              --query 'properties.outputs.collectorVmIds.value' -o tsv)" scripts/validate.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../terraform"
 
@@ -25,7 +27,16 @@ echo "--- ama";       systemctl is-active azuremonitoragent 2>/dev/null || echo 
 ls /etc/rsyslog.d/
 SH
 
-terraform output -json collector_vm_ids | python3 -c 'import json,sys; [print(n, i) for n, i in json.load(sys.stdin).items()]' |
+list_vms() {
+  if [ -n "${VM_IDS:-}" ]; then
+    # Whitespace- or comma-separated resource IDs; the name is the last segment.
+    for id in $(printf '%s' "$VM_IDS" | tr ',' ' '); do echo "${id##*/} $id"; done
+  else
+    terraform output -json collector_vm_ids | python3 -c 'import json,sys; [print(n, i) for n, i in json.load(sys.stdin).items()]'
+  fi
+}
+
+list_vms |
 while read -r name id; do
   echo "================ $name"
   az vm run-command invoke --ids "$id" --command-id RunShellScript \

@@ -33,3 +33,7 @@ devops/terraform.tfvars
 devops/backend.hcl
 devops/.terraform/
 terraform/plan.txt
+
+# Bicep edition
+bicep/.build/
+bicep/main.bicepparam
