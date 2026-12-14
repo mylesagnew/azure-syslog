@@ -87,6 +87,7 @@ ansible/
   site.yml  ansible.cfg  inventory/local.yml  requirements.yml  group_vars/
   roles/baseline_hardening/              CIS-inspired OS baseline
   roles/rsyslog_collector/               disk, TLS, AppArmor, rsyslog, logrotate, ufw
+bicep/                                   ALTERNATIVE: same deployment in Bicep for manual `az deployment` runs (see bicep/README.md)
 devops/                                  OPTIONAL: Azure DevOps OIDC bootstrap (identity, federation, service connection, RBAC, approvals)
 pipelines/
   azure-pipelines.yml                    OPTIONAL: Validate -> Plan -> approval -> Apply, OIDC, no secrets
@@ -265,6 +266,18 @@ Re-running the script offers to reuse the existing `terraform.tfvars`, and backs
 ./scripts/uninstall.sh
 ```
 It reads the deployment from Terraform state and shows what will be deleted. You must type the resource group name, then `destroy`. It asks whether to **keep the Blob log archive** (default yes); if you keep it, the archive and its resource group are detached from Terraform first, so they survive. Existing Landing Zone resources (VNet, DNS zones, workspace, Key Vault, Bastion) are never touched. Finally it offers to delete the local `tfvars`, `backend.hcl` and SSH key (default no).
+
+---
+
+## Alternative: Bicep for manual deployment
+
+[`bicep/`](bicep/README.md) deploys the same collector with `az deployment sub create`
+instead of Terraform: same resources, names, security settings and Ansible
+playbook, with cross-subscription module scopes in place of provider aliases.
+Use it when your team deploys ARM/Bicep by hand or cannot run Terraform. The
+differences (no Key Vault certificate generation, incremental deployments that
+do not delete removed resources, manual cleanup) are listed in
+[bicep/README.md](bicep/README.md#how-it-maps-to-the-terraform-edition).
 
 ---
 
