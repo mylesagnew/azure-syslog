@@ -36,10 +36,11 @@ jobs:
 
       - name: Install Bicep (checksum-verified)
         run: |
-          curl -fsSLo bicep "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
-          echo "${BICEP_SHA256}  bicep" | sha256sum -c -
-          install -m 0755 bicep /usr/local/bin/bicep
-          rm bicep
+          bin="$RUNNER_TEMP/bicep-linux-x64"   # not ./bicep: that is the repo's bicep/ folder
+          curl -fsSLo "$bin" "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          echo "${BICEP_SHA256}  $bin" | sha256sum -c -
+          sudo install -m 0755 "$bin" /usr/local/bin/bicep
+          rm "$bin"
           bicep --version
 
       - name: Lint Bicep
