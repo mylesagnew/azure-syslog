@@ -116,7 +116,7 @@ Each file maps cleanly onto a future `modules/<name>` if you want to reuse it.
 - **SSH:** OpenSSH 10.x offers the hybrid post-quantum `mlkem768x25519-sha256` key exchange, so it is listed first.
 - **Ansible from Cloud Shell** (`bastion_push`) needs `ansible-core` 2.19 or later, because 26.04 ships a newer Python than older releases support. The script installs it when missing.
 
-> **Check before production:** at the time of writing, Microsoft's [Azure Monitor Agent supported OS list](https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-supported-operating-systems) did not yet name Ubuntu 26.04. AMA 1.45 (September 2026) only taught its troubleshooter to recognise 26.04. Confirm 26.04 support on that page, and for `AADSSHLoginForLinux` if you use Entra SSH login. If AMA is not supported yet, deploy with `enable_ama = false` and forward to Sentinel from an existing supported collector using `rsyslog_forward_targets`.
+> **Agent support:** Microsoft's [Azure Monitor Agent supported OS list](https://learn.microsoft.com/en-us/azure/azure-monitor/agents/azure-monitor-agent-supported-operating-systems) includes Ubuntu 26.04 LTS (checked 22 December 2026). If you use Entra SSH login, confirm that `AADSSHLoginForLinux` supports 26.04 too.
 
 ---
 
@@ -288,7 +288,8 @@ do not delete removed resources, manual cleanup) are listed in
 [`arm/`](arm/README.md) is the portal edition: a Deploy to Azure button, a guided
 wizard and an ARM template generated from the Bicep with the Ansible playbook
 built in, so nothing needs installing. It suits teams that deploy through the
-portal.
+portal. Starting from a new subscription with no network? Follow the
+[portal guide from a new subscription](docs/clickops-guide.md).
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fmylesagnew%2Fazure-syslog%2Fmain%2Farm%2Fazuredeploy.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fmylesagnew%2Fazure-syslog%2Fmain%2Farm%2FcreateUiDefinition.json)
 
@@ -822,7 +823,7 @@ This should print `UBUNTU_PRO`. On the VM, `pro status` should show `esm-infra`,
 |---|---|
 | `init` fails with 403 on the state blob | You need **Storage Blob Data Contributor** on the state container |
 | Playbook stops at *Confirm Ubuntu 26.04 LTS at the required point release* | The VM is not on 26.04.1 or later. Check `source_image` is `Canonical:ubuntu-26_04-lts:server:latest`, or run `sudo apt-get update && sudo apt-get full-upgrade -y` on the VM and re-run `terraform apply` |
-| AMA extension fails to install | Ubuntu 26.04 may not be on the AMA supported list yet (see [Operating system](#operating-system-ubuntu-26041-lts)). Set `enable_ama = false` for now |
+| AMA extension fails to install | Check the extension's status message in the portal, and that the VM can reach the Azure Monitor endpoints. To deploy without the agent while you investigate, set `enable_ama = false` |
 | `pro auto-attach` fails with "not entitled" | The `UBUNTU_PRO` licence has not reached the VM yet (wait a few minutes and re-run `terraform apply`), or the VM was created from a non-Canonical image |
 | `syslog-archive` fails with HTTP 403 | The VM's role assignment on the container is still propagating (wait about 5 minutes), or `<account>.blob.core.windows.net` resolves to a public IP. Check with `getent hosts <account>.blob.core.windows.net` on the VM: it must return the private endpoint IP |
 | `syslog-archive` fails with a name or connection error | The private DNS record for the blob endpoint is missing. Set `blob_private_dns_zone_id`, or ask the platform team to check the DNS policy |
