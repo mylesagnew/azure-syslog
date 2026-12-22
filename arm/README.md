@@ -38,13 +38,20 @@ editor > Load file**.
 
 ## Before you start
 
+No subscription, VNet or routing yet? Follow the
+[portal guide from a new subscription](../docs/clickops-guide.md) instead.
+
 These are the same prerequisites as the [main README](../README.md#prerequisites),
 done once:
 
 1. **Permissions.** The portal deploys as you. You need what that list asks for,
    plus `Microsoft.Resources/deployments/*` on the **workload subscription**,
    because this is a subscription-level deployment. *Contributor* on the
-   subscription covers it.
+   subscription covers the deployment itself, but **not the role assignments the
+   template creates**. Those also need *Role Based Access Control Administrator*:
+   on the subscription if the template creates the resource group (on the
+   resource group if it already exists), and on the Key Vault if you use a Key
+   Vault certificate.
 2. **Encryption at host.** Register it once per subscription (Cloud Shell or
    **Subscription > Preview features > EncryptionAtHost > Register**), or set
    *Encryption at host = No* in the wizard:
