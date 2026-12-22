@@ -15,9 +15,10 @@ rsyslog_lb_probe_source: 168.63.129.16
 # ---- TLS ---------------------------------------------------------------------
 rsyslog_tls_source: selfsigned        # selfsigned | keyvault
 rsyslog_tls_auth_mode: anon           # anon | x509/certvalid | x509/name
-rsyslog_tls_permitted_peers: []       # used with x509/name
+rsyslog_tls_client_ca_pem: ""         # PEM of the CA(s) that issued CLIENT certs; required by both x509 modes
+rsyslog_tls_permitted_peers: []       # client certificate names (SAN or CN, *.wildcards ok); required by x509/name
 rsyslog_tls_dir: /etc/rsyslog-tls
-rsyslog_tls_ca_file: ""               # CA that issued CLIENT certs (mutual TLS); default = own chain
+rsyslog_tls_ca_file: ""               # default CA for outbound TLS forwarders; empty = own chain
 rsyslog_tls_keyvault_name: ""
 rsyslog_tls_keyvault_secret_name: syslog-collector-tls
 rsyslog_tls_keyvault_dns_suffix: vault.azure.net   # vault.usgovcloudapi.net etc.

@@ -86,7 +86,11 @@ done once:
 3. **Collectors.** Choose the number of VMs, the size, availability zones or an
    availability set, the admin user and the SSH public key.
 4. **TLS.** Choose *Self-signed on the VM* (simplest) or *Key Vault
-   certificate* (needs step 3 of *Before you start*).
+   certificate* (needs step 3 of *Before you start*). To make senders present a
+   client certificate, change *TLS client authentication* and paste your client
+   CA certificate. *Client certificate name* also needs the list of permitted
+   names. Port 514 stays open without certificates: see
+   [Step 9 of the main README](../README.md#step-9-provide-the-tls-certificate-skip-if-enable_tls--false-or-tls_certificate_source--selfsigned).
 5. **Monitoring.** Paste the Log Analytics workspace resource ID (management
    subscription). Leave *Azure Monitor Agent + DCR* on to send syslog to
    Sentinel.

@@ -105,7 +105,10 @@ input(type="imtcp" name="tls-{{ rsyslog_tls_port }}" port="{{ rsyslog_tls_port }
       ruleset="remote"
       streamDriver.name="gtls" streamDriver.mode="1"
       streamDriver.authMode="{{ rsyslog_tls_auth_mode }}"
-{% if rsyslog_tls_permitted_peers | length > 0 %}
+{% if rsyslog_tls_auth_mode != 'anon' %}
+      streamDriver.CAFile="{{ rsyslog_tls_client_ca_file }}"
+{% endif %}
+{% if rsyslog_tls_auth_mode == 'x509/name' %}
       permittedPeer=["{{ rsyslog_tls_permitted_peers | join('","') }}"]
 {% endif %}
       )

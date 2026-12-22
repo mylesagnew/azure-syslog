@@ -23,6 +23,14 @@ resource "terraform_data" "input_guards" {
       error_message = "key_vault_id is required when tls_certificate_source = keyvault."
     }
     precondition {
+      condition     = !var.enable_tls || var.tls_auth_mode == "anon" || strcontains(var.tls_client_ca_pem, "-----BEGIN CERTIFICATE-----")
+      error_message = "tls_client_ca_pem (PEM CA certificate) is required when tls_auth_mode is x509/certvalid or x509/name."
+    }
+    precondition {
+      condition     = !var.enable_tls || (var.tls_auth_mode == "x509/name") == (length(var.tls_permitted_peers) > 0)
+      error_message = "tls_permitted_peers is required when tls_auth_mode = x509/name, and only works with that mode."
+    }
+    precondition {
       condition     = var.ansible_mode != "bastion_push" || (var.bastion_name != null && var.bastion_resource_group_name != null && length(var.ssh_allowed_source_cidrs) > 0)
       error_message = "bastion_push needs bastion_name, bastion_resource_group_name and the AzureBastionSubnet CIDR in ssh_allowed_source_cidrs."
     }

@@ -214,7 +214,8 @@ same revision to correct drift.
 | `local_log_retention_days`, `enable_blob_archive`, `blob_retention_days` | Tiered retention: 7 days on SSD, 30 days in Blob (defaults) |
 | `archive_replication_type`, `archive_immutable`, `archive_soft_delete_days`, `private_endpoint_subnet_name`, `blob_private_dns_zone_id` | Archive account options |
 | `encryption_at_host_enabled`, `disk_encryption_set_id` | Disk encryption (host encryption, plus an optional customer-managed key) |
-| `enable_tls`, `tls_certificate_source`, `tls_auth_mode`, `key_vault_id` | TLS on 6514 |
+| `enable_tls`, `tls_certificate_source`, `key_vault_id` | TLS on 6514 |
+| `tls_auth_mode`, `tls_client_ca_pem`, `tls_permitted_peers` | Require client certificates from senders on 6514 (see [Step 9](#step-9-provide-the-tls-certificate-skip-if-enable_tls--false-or-tls_certificate_source--selfsigned)) |
 | `log_analytics_workspace_name`, `enable_ama`, `enable_dcr`, `dcr_syslog_facilities`, `dcr_syslog_log_levels`, `dcr_cef_facilities` | Sentinel and Log Analytics ingestion |
 | `remote_log_format`, `rsyslog_forward_targets` | rsyslog behaviour |
 | `ansible_mode` | `cse`, `bastion_push` or `none` |
@@ -580,6 +581,20 @@ az keyvault secret show --vault-name "$KV" -n syslog-collector-tls --query conte
 ```
 It must print `application/x-pem-file`.
 
+**Optional: require client certificates (mutual TLS).** By default (`tls_auth_mode = "anon"`) TLS encrypts the traffic but does not check who is sending. This also works with a self-signed collector certificate.
+
+| `tls_auth_mode` | Who can send on 6514 | Also set |
+|---|---|---|
+| `anon` | Any sender in the allowed CIDRs | - |
+| `x509/certvalid` | Senders with a certificate issued by your client CA | `tls_client_ca_pem` |
+| `x509/name` | As above, and the certificate's name is on your list | `tls_client_ca_pem`, `tls_permitted_peers` |
+
+- `tls_client_ca_pem` is the PEM certificate of the CA that issued the **senders'** certificates. Include every CA you use. Never include a private key.
+- `tls_permitted_peers` lists names from the certificates (DNS SAN or CN). Wildcards such as `*.dc1.contoso.com` work.
+- **Port 514 stays open without TLS or certificates** for the same CIDRs. If every sender must present a certificate, also block 514 from them in the subnet NSG or hub firewall. Keep TCP 514 open to the `AzureLoadBalancer` service tag for the health probe.
+
+The Bicep and portal editions call these `tlsAuthMode`, `tlsClientCaPem` and `tlsPermittedPeers`.
+
 ### Step 10: Fill in `terraform.tfvars`
 
 ```bash
@@ -745,6 +760,12 @@ global(DefaultNetstreamDriverCAFile="/etc/rsyslog-ca.pem")
 *.* action(type="omfwd" target="syslog.internal.contoso.com" port="6514" protocol="tcp"
            StreamDriver="gtls" StreamDriverMode="1" StreamDriverAuthMode="x509/name"
            StreamDriverPermittedPeers="syslog.internal.contoso.com")
+```
+If the collector requires client certificates, add the sender's own certificate and key to the `global()` line:
+```
+global(DefaultNetstreamDriverCAFile="/etc/rsyslog-ca.pem"
+       DefaultNetstreamDriverCertFile="/etc/rsyslog-client-cert.pem"
+       DefaultNetstreamDriverKeyFile="/etc/rsyslog-client-key.pem")
 ```
 
 **Network appliances / firewalls**: set the syslog server to `syslog.internal.contoso.com`, or to the IP from `syslog_endpoint_ip`, on UDP or TCP 514. For CEF, use the facility you set in `dcr_cef_facilities`.

@@ -104,6 +104,11 @@ az keyvault certificate create \
 This is a data-plane call: the vault firewall must allow Cloud Shell, or run it
 from a machine that can reach the vault's private endpoint.
 
+To make senders present a client certificate, set `tlsAuthMode`,
+`tlsClientCaPem` and, for `x509/name`, `tlsPermittedPeers`. The main README
+explains the modes in
+[Step 9](../README.md#step-9-provide-the-tls-certificate-skip-if-enable_tls--false-or-tls_certificate_source--selfsigned).
+
 ### Step 5: Fill in the parameters
 
 ```bash

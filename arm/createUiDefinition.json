@@ -629,7 +629,7 @@
             "name": "tlsAuthMode",
             "type": "Microsoft.Common.OptionsGroup",
             "label": "TLS client authentication",
-            "toolTip": "anon encrypts only; x509 modes require client certificates (mutual TLS).",
+            "toolTip": "None encrypts only. The other two make senders present a client certificate: any one issued by your CA, or only the names you list.",
             "defaultValue": "None (encrypt only)",
             "constraints": {
               "allowedValues": [
@@ -649,6 +649,45 @@
               "required": true
             },
             "visible": "[steps('security').enableTls]"
+          },
+          {
+            "name": "tlsClientCaPem",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Client CA certificate (PEM)",
+            "toolTip": "Certificate(s) of the CA that issued your senders' client certificates, including the BEGIN and END lines. Never paste a private key.",
+            "defaultValue": "",
+            "multiLine": true,
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "isValid": "[contains(steps('security').tlsClientCaPem, '-----BEGIN CERTIFICATE-----')]",
+                  "message": "Paste a PEM certificate, starting with -----BEGIN CERTIFICATE-----"
+                },
+                {
+                  "isValid": "[not(contains(steps('security').tlsClientCaPem, 'PRIVATE KEY'))]",
+                  "message": "Certificates only: remove the private key."
+                }
+              ]
+            },
+            "visible": "[and(steps('security').enableTls, not(equals(steps('security').tlsAuthMode, 'anon')))]"
+          },
+          {
+            "name": "tlsPermittedPeers",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Permitted client names",
+            "toolTip": "Comma-separated names from the client certificates (DNS SAN or CN), e.g. fw01.internal.contoso.com, *.dc1.contoso.com",
+            "defaultValue": "",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^\\s*[A-Za-z0-9*][A-Za-z0-9*._-]*(\\s*,\\s*[A-Za-z0-9*][A-Za-z0-9*._-]*)*\\s*$",
+                  "message": "Comma-separated names, e.g. fw01.internal.contoso.com, *.dc1.contoso.com"
+                }
+              ]
+            },
+            "visible": "[and(steps('security').enableTls, equals(steps('security').tlsAuthMode, 'x509/name'))]"
           }
         ]
       },
@@ -852,6 +891,8 @@
       "enableTls": "[steps('security').enableTls]",
       "tlsCertificateSource": "[if(steps('security').enableTls, steps('security').tlsCertificateSource, 'selfsigned')]",
       "tlsAuthMode": "[if(steps('security').enableTls, steps('security').tlsAuthMode, 'anon')]",
+      "tlsClientCaPem": "[if(and(steps('security').enableTls, not(equals(steps('security').tlsAuthMode, 'anon'))), coalesce(steps('security').tlsClientCaPem, ''), '')]",
+      "tlsPermittedPeers": "[if(and(steps('security').enableTls, equals(steps('security').tlsAuthMode, 'x509/name')), filter(split(replace(coalesce(steps('security').tlsPermittedPeers, ''), ' ', ''), ','), (c) => not(empty(c))), parse('[]'))]",
       "keyVaultId": "[coalesce(steps('security').keyVaultId, '')]",
       "keyVaultAuthorization": "[coalesce(steps('security').keyVaultAuthorization, 'rbac')]",
       "tlsKeyvaultCertificateName": "[coalesce(steps('security').tlsKeyvaultCertificateName, 'syslog-collector-tls')]",
