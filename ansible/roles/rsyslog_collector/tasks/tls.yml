@@ -1,4 +1,21 @@
 ---
+# Fail closed: without these inputs rsyslog would trust the collector's own chain
+# (x509/certvalid) or reject every sender (x509/name).
+- name: Check client certificate settings
+  ansible.builtin.assert:
+    that:
+      - rsyslog_tls_auth_mode in ['anon', 'x509/certvalid', 'x509/name']
+      - rsyslog_tls_auth_mode == 'anon' or rsyslog_tls_client_ca_certs | length > 0
+      - rsyslog_tls_auth_mode != 'x509/name' or rsyslog_tls_permitted_peers | length > 0
+      - rsyslog_tls_auth_mode == 'x509/name' or rsyslog_tls_permitted_peers | length == 0
+      - rsyslog_tls_permitted_peers | reject('match', '^[A-Za-z0-9*][A-Za-z0-9*._-]*$') | list | length == 0
+      - "'PRIVATE KEY' not in rsyslog_tls_client_ca_pem"
+    fail_msg: >-
+      rsyslog_tls_auth_mode x509/certvalid and x509/name need rsyslog_tls_client_ca_pem
+      (CA certificates only, no private key). x509/name also needs
+      rsyslog_tls_permitted_peers, which no other mode uses.
+    quiet: true
+
 - name: TLS directory
   ansible.builtin.file:
     path: "{{ rsyslog_tls_dir }}"
@@ -98,6 +115,26 @@
       - "extendedKeyUsage=serverAuth"
     creates: "{{ rsyslog_tls_dir }}/cert.pem"
   when: rsyslog_tls_source == 'selfsigned'
+  notify: rsyslog config changed
+
+# ---- Client CA (mutual TLS) ----------------------------------------------------
+# Re-wrapped because single-line portal fields drop the PEM's line breaks.
+- name: Write client CA bundle
+  ansible.builtin.copy:
+    content: |
+      {% for body in rsyslog_tls_client_ca_certs %}
+      -----BEGIN CERTIFICATE-----
+      {% for line in body.split() | join('') | batch(64) %}
+      {{ line | join('') }}
+      {% endfor %}
+      -----END CERTIFICATE-----
+      {% endfor %}
+    dest: "{{ rsyslog_tls_client_ca_file }}"
+    owner: root
+    group: syslog
+    mode: "0644"
+    validate: openssl x509 -in %s -noout
+  when: rsyslog_tls_auth_mode != 'anon'
   notify: rsyslog config changed
 
 # rsyslog drops privileges to "syslog"; the key must stay readable to it.

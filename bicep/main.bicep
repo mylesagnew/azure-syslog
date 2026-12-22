@@ -214,6 +214,12 @@ param tlsCertificateSource string = 'selfsigned'
 @allowed(['anon', 'x509/certvalid', 'x509/name'])
 param tlsAuthMode string = 'anon'
 
+@description('PEM certificate(s) of the CA that issued your senders\' client certificates. Required when tlsAuthMode is x509/certvalid or x509/name. Certificates only, never a private key.')
+param tlsClientCaPem string = ''
+
+@description('Client certificate names allowed to connect (DNS SAN or CN; *.example.com is allowed). Required when tlsAuthMode = x509/name, and only used then.')
+param tlsPermittedPeers array = []
+
 @description('Resource ID of the existing Landing Zone Key Vault (needed when tlsCertificateSource = keyvault).')
 param keyVaultId string = ''
 
@@ -331,6 +337,7 @@ var allTags = union({
 var lbEnabled = enableInternalLoadBalancer
 var sshCidrs = union(sshAllowedSourceCidrs, enablePublicIp ? publicIpSshAllowedCidrs : [])
 var kvTls = enableTls && tlsCertificateSource == 'keyvault'
+var tlsClientAuth = enableTls && tlsAuthMode != 'anon'
 var dnsEnabled = !empty(privateDnsZoneName)
 var tlsCn = dnsEnabled ? '${dnsRecordName}.${privateDnsZoneName}' : dnsRecordName
 
@@ -357,6 +364,10 @@ var archiveAccountName = !enableBlobArchive
 var guardErrors = filter([
   !createResourceGroup && empty(resourceGroupName) ? 'resourceGroupName is required when createResourceGroup = false.' : ''
   kvTls && empty(keyVaultId) ? 'keyVaultId is required when tlsCertificateSource = keyvault.' : ''
+  tlsClientAuth && !contains(tlsClientCaPem, '-----BEGIN CERTIFICATE-----') ? 'tlsClientCaPem (PEM CA certificate) is required when tlsAuthMode is x509/certvalid or x509/name.' : ''
+  contains(tlsClientCaPem, 'PRIVATE KEY') ? 'tlsClientCaPem must hold certificates only, not a private key.' : ''
+  enableTls && tlsAuthMode == 'x509/name' && empty(tlsPermittedPeers) ? 'tlsPermittedPeers is required when tlsAuthMode = x509/name.' : ''
+  enableTls && tlsAuthMode != 'x509/name' && !empty(tlsPermittedPeers) ? 'tlsPermittedPeers only works with tlsAuthMode = x509/name.' : ''
   ansibleMode == 'bastion_push' && (empty(bastionName) || empty(bastionResourceGroupName) || empty(sshAllowedSourceCidrs)) ? 'bastion_push needs bastionName, bastionResourceGroupName and the AzureBastionSubnet CIDR in sshAllowedSourceCidrs.' : ''
   ansibleMode == 'cse' && empty(ansibleBootstrapTemplate) ? 'ansibleMode = cse needs ansibleBootstrapTemplate: run bicep/scripts/build-bootstrap.sh first.' : ''
   enablePublicIp && empty(publicIpSshAllowedCidrs) ? 'enablePublicIp = true requires publicIpSshAllowedCidrs (SSH is never opened to the internet).' : ''
@@ -382,6 +393,8 @@ var ansibleVars = {
   rsyslog_tls_enabled: enableTls
   rsyslog_tls_source: tlsCertificateSource
   rsyslog_tls_auth_mode: tlsAuthMode
+  rsyslog_tls_client_ca_pem: tlsClientAuth ? tlsClientCaPem : ''
+  rsyslog_tls_permitted_peers: tlsPermittedPeers
   rsyslog_tls_keyvault_name: keyVaultName
   rsyslog_tls_keyvault_secret_name: tlsKeyvaultCertificateName
   rsyslog_tls_selfsigned_cn: tlsCn

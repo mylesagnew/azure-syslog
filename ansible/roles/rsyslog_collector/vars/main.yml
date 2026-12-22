@@ -1,0 +1,4 @@
+---
+# Derived from rsyslog_tls_client_ca_pem / rsyslog_tls_dir; not meant to be overridden.
+rsyslog_tls_client_ca_file: "{{ rsyslog_tls_dir }}/client-ca.pem"
+rsyslog_tls_client_ca_certs: "{{ rsyslog_tls_client_ca_pem | regex_findall('-----BEGIN CERTIFICATE-----([A-Za-z0-9+/=\\s]+)-----END CERTIFICATE-----') }}"

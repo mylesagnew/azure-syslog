@@ -412,6 +412,28 @@ variable "tls_auth_mode" {
   }
 }
 
+variable "tls_client_ca_pem" {
+  description = "PEM certificate(s) of the CA that issued your senders' client certificates. Required when tls_auth_mode is x509/certvalid or x509/name. Certificates only, never a private key."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !strcontains(var.tls_client_ca_pem, "PRIVATE KEY")
+    error_message = "tls_client_ca_pem must hold certificates only, not a private key."
+  }
+}
+
+variable "tls_permitted_peers" {
+  description = "Client certificate names allowed to connect (DNS SAN or CN; *.example.com is allowed). Required when tls_auth_mode = x509/name, and only used then."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for p in var.tls_permitted_peers : can(regex("^[A-Za-z0-9*][A-Za-z0-9*._-]*$", p))])
+    error_message = "tls_permitted_peers entries must be certificate names such as fw01.internal.contoso.com or *.internal.contoso.com."
+  }
+}
+
 variable "key_vault_id" {
   description = "Resource ID of the existing Landing Zone Key Vault (needed when tls_certificate_source = keyvault)."
   type        = string

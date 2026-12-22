@@ -75,7 +75,13 @@ ansible_reconverge_weekly = true
 # --- TLS 6514 ----------------------------------------------------------------
 enable_tls             = true
 tls_certificate_source = "keyvault" # or "selfsigned"
-tls_auth_mode          = "anon"     # x509/name for mutual TLS
+tls_auth_mode          = "anon"     # x509/certvalid or x509/name = senders need a client certificate
+# tls_client_ca_pem    = <<-PEM     # both x509 modes: CA that issued the client certificates
+#   -----BEGIN CERTIFICATE-----
+#   ...
+#   -----END CERTIFICATE-----
+# PEM
+# tls_permitted_peers  = ["fw01.internal.contoso.com"] # x509/name only
 key_vault_id           = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-sharedsvc-prd-aue-001/providers/Microsoft.KeyVault/vaults/kv-sharedsvc-prd-aue-01"
 key_vault_authorization          = "rbac"
 tls_keyvault_certificate_name    = "syslog-collector-tls"

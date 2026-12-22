@@ -74,6 +74,8 @@ locals {
     rsyslog_tls_enabled              = var.enable_tls
     rsyslog_tls_source               = var.tls_certificate_source
     rsyslog_tls_auth_mode            = var.tls_auth_mode
+    rsyslog_tls_client_ca_pem        = var.enable_tls && var.tls_auth_mode != "anon" ? var.tls_client_ca_pem : ""
+    rsyslog_tls_permitted_peers      = var.tls_permitted_peers
     rsyslog_tls_keyvault_name        = local.key_vault_name
     rsyslog_tls_keyvault_secret_name = var.tls_keyvault_certificate_name
     rsyslog_tls_selfsigned_cn        = var.private_dns_zone_name == null ? var.dns_record_name : "${var.dns_record_name}.${var.private_dns_zone_name}"

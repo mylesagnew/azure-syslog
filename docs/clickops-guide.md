@@ -496,9 +496,19 @@ If the portal also asks for its own resource group at the top of the tab, choose
 | Key Vault resource ID | From section 13 |
 | Certificate name | `syslog-collector-tls` |
 | Vault permission model | Match your vault. Azure RBAC is preferred |
-| TLS client authentication | **None (encrypt only)** |
+| TLS client authentication | **None (encrypt only)**, unless senders must present a certificate |
+| Client CA certificate (PEM) | Only shown for the two client certificate options. The certificate of the CA that issued your senders' certificates. Never paste a private key |
+| Permitted client names | Only shown for *Client certificate name*. Names from the senders' certificates, separated by commas |
 
-Do not choose either client certificate option for now. They need a client CA or a list of permitted names, and neither the wizard nor the template can set those.
+The client authentication options are:
+
+| Option | Who can send on 6514 |
+|---|---|
+| None (encrypt only) | Any sender in the approved ranges |
+| Valid client certificate | Senders with a certificate issued by your client CA |
+| Client certificate name | As above, and the certificate's name is on your list |
+
+> **Port 514 stays open without certificates.** If every sender must present one, remove the two port 514 sender rules from the subnet NSG (section 7) and the hub firewall (section 10). Keep `Allow-LB-Health-Probe`, or the load balancer marks the collectors as down.
 
 ### Monitoring
 
@@ -554,7 +564,7 @@ logger --server syslog.<your-zone> --port 514 --tcp "lz-syslog-test tcp"
 openssl s_client -connect syslog.<your-zone>:6514 -brief </dev/null
 ```
 
-The `openssl` command only checks the TLS connection. It does not send a log message.
+The `openssl` command only checks the TLS connection. It does not send a log message. If you require client certificates, add `-cert <client-cert.pem> -key <client-key.pem>`.
 
 The deployment outputs also include an `nc_udp` test. It sends at Info level, so by default it reaches the collector's disk but **not** Sentinel.
 
@@ -594,6 +604,7 @@ Once this works, see [Step 18 of the main README](../README.md#step-18-point-you
 | Authorization error mentioning `roleAssignments/write` | You have the role assignment permissions in section 2 |
 | The `ansible-bootstrap` extension fails | Read `/var/log/syslog-lz-bootstrap.log` on the VM. The usual cause is no outbound access to the Ubuntu mirrors |
 | The log shows a Key Vault error | The vault's name resolves and is reachable from the subnet, and the certificate's content type is PEM |
+| Senders are rejected on 6514 only | If you require client certificates: the sender's certificate comes from the CA you supplied, and for *Client certificate name*, its name is on the list |
 | UDP works but TCP or TLS does not | Both directions go through the firewall (section 9) |
 | Nothing reaches the collector | In order: the sender's own rules, the hub firewall, the subnet NSG, the NIC NSG. The NIC NSG and the VM's firewall only allow the ranges you entered in the wizard |
 | Messages are on disk but not in Sentinel | The severity is Notice or above, the facility is collected, the Azure Monitor addresses are allowed, and TLS inspection is off for them |
